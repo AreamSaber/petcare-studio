@@ -91,8 +91,15 @@ async function fetchCheckups(): Promise<void> {
       page: page.value,
       size: size.value
     })
-    items.value = res.records ?? []
-    total.value = res.total ?? 0
+    const records = res.records ?? []
+    const nextTotal = res.total ?? 0
+    if (records.length === 0 && page.value > 1 && nextTotal > 0) {
+      page.value = Math.max(1, Math.ceil(nextTotal / size.value))
+      await fetchCheckups()
+      return
+    }
+    items.value = records
+    total.value = nextTotal
   } catch {
     // Handled globally by Axios interceptor
   } finally {

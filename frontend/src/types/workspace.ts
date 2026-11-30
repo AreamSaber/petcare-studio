@@ -81,6 +81,7 @@ export interface GroomerQueueItem {
   petSizeLevel: PetSizeLevel | null
   petCoatType: CoatType | null
   petAvatarUrl: string | null
+  petDeleted?: boolean
   alertTags: PetAlertTag[]
   itemNames: string[]
   ownerRemark: string | null

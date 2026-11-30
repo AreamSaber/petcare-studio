@@ -62,6 +62,7 @@ public final class HealthDtos {
             String title,
             LocalDate recordDate,
             LocalDate nextDueDate,
+            Long ruleId,
             String institution,
             String productOrDrug,
             BigDecimal weightKg,
@@ -75,6 +76,30 @@ public final class HealthDtos {
             LocalDateTime updatedAt,
             boolean readonlyForOwner
     ) {
+        public HealthRecordVO(
+                Long id,
+                Long petId,
+                String recordType,
+                String title,
+                LocalDate recordDate,
+                LocalDate nextDueDate,
+                String institution,
+                String productOrDrug,
+                BigDecimal weightKg,
+                Integer isAbnormal,
+                String details,
+                List<String> attachmentUrls,
+                Long sourceCheckupId,
+                Long createdBy,
+                String createdRole,
+                LocalDateTime createdAt,
+                LocalDateTime updatedAt,
+                boolean readonlyForOwner
+        ) {
+            this(id, petId, recordType, title, recordDate, nextDueDate, null,
+                    institution, productOrDrug, weightKg, isAbnormal, details, attachmentUrls,
+                    sourceCheckupId, createdBy, createdRole, createdAt, updatedAt, readonlyForOwner);
+        }
     }
 
     public record WeightPointVO(

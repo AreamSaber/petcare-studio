@@ -285,22 +285,35 @@ onMounted(() => {
                         round
                         :size="38"
                         :src="row.petAvatarUrl || undefined"
-                        class="bg-brand-surface text-brand font-bold shrink-0 border border-borderWarm cursor-pointer"
-                        @click="goPetDetail(row.petId)"
+                        :class="[
+                          'bg-brand-surface text-brand font-bold shrink-0 border border-borderWarm',
+                          row.petDeleted ? 'opacity-70' : 'cursor-pointer'
+                        ]"
+                        @click="!row.petDeleted && goPetDetail(row.petId)"
                       >
                         {{ (row.petName || '宠').slice(0, 1) }}
                       </n-avatar>
                       <div class="min-w-0 space-y-1">
                         <div class="flex flex-wrap items-center gap-1.5">
+                          <span
+                            v-if="row.petDeleted"
+                            class="font-semibold text-[#6B7280] text-sm"
+                          >
+                            {{ row.petName || '已删除宠物' }}
+                          </span>
                           <button
+                            v-else
                             type="button"
                             class="font-semibold text-[#1F2937] hover:text-brand transition-colors cursor-pointer bg-transparent border-0 p-0 text-sm"
                             @click="goPetDetail(row.petId)"
                           >
                             {{ row.petName || '未知爱宠' }}
                           </button>
-                          <n-tag size="tiny" round :bordered="false" type="info">
+                          <n-tag v-if="row.petSpecies" size="tiny" round :bordered="false" type="info">
                             {{ getEnumLabel(PET_SPECIES_LABELS, row.petSpecies) }}
+                          </n-tag>
+                          <n-tag v-if="row.petDeleted" size="tiny" round :bordered="false">
+                            档案已删除
                           </n-tag>
                         </div>
                         <div class="text-xs text-[#6B7280] truncate">
@@ -515,9 +528,12 @@ onMounted(() => {
                 </n-avatar>
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-sm font-bold text-[#1F2937]">{{ row.petName || '未知爱宠' }}</span>
-                    <n-tag size="tiny" round :bordered="false" type="info">
+                    <span class="text-sm font-bold text-[#1F2937]">{{ row.petName || '已删除宠物' }}</span>
+                    <n-tag v-if="row.petSpecies" size="tiny" round :bordered="false" type="info">
                       {{ getEnumLabel(PET_SPECIES_LABELS, row.petSpecies) }}
+                    </n-tag>
+                    <n-tag v-if="row.petDeleted" size="tiny" round :bordered="false">
+                      档案已删除
                     </n-tag>
                     <span class="text-xs text-[#6B7280]">{{ row.petBreed || '' }}</span>
                   </div>

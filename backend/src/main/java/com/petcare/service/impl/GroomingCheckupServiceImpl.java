@@ -1074,6 +1074,7 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
                     .map(AppointmentItem::getServiceName)
                     .toList();
 
+            boolean petDeleted = pet == null || Integer.valueOf(1).equals(pet.getDeleted());
             return new GroomerQueueItemVO(
                     appt.getId(),
                     appt.getOrderNo(),
@@ -1093,6 +1094,7 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
                     pet != null ? pet.getSizeLevel() : null,
                     pet != null ? pet.getCoatType() : null,
                     pet != null ? pet.getAvatarUrl() : null,
+                    petDeleted,
                     alertTags,
                     itemNames,
                     appt.getOwnerRemark(),

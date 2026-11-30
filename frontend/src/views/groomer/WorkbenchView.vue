@@ -658,9 +658,15 @@ onBeforeUnmount(() => {
                 <div class="flex flex-wrap items-center gap-4">
                   <button
                     type="button"
-                    class="group flex items-center gap-3 text-left bg-[#FAF9F6] hover:bg-brand-surface/50 border border-borderWarm hover:border-brand/40 rounded-2xl px-3.5 py-2.5 transition-all cursor-pointer max-w-full"
-                    title="点击查看爱宠健康档案与历史记录"
-                    @click="openPetHealthDrawer(item.petId)"
+                    :disabled="Boolean(item.petDeleted)"
+                    :class="[
+                      'group flex items-center gap-3 text-left bg-[#FAF9F6] border border-borderWarm rounded-2xl px-3.5 py-2.5 transition-all max-w-full',
+                      item.petDeleted
+                        ? 'opacity-80 cursor-default'
+                        : 'hover:bg-brand-surface/50 hover:border-brand/40 cursor-pointer'
+                    ]"
+                    :title="item.petDeleted ? '该宠物档案已被宠物主删除' : '点击查看爱宠健康档案与历史记录'"
+                    @click="!item.petDeleted && openPetHealthDrawer(item.petId)"
                   >
                     <n-avatar
                       round
@@ -672,13 +678,22 @@ onBeforeUnmount(() => {
                     </n-avatar>
                     <div class="min-w-0">
                       <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="text-base font-bold text-[#1F2937] group-hover:text-brand transition-colors">
-                          {{ item.petName || '未知爱宠' }}
+                        <span
+                          :class="[
+                            'text-base font-bold transition-colors',
+                            item.petDeleted ? 'text-[#6B7280]' : 'text-[#1F2937] group-hover:text-brand'
+                          ]"
+                        >
+                          {{ item.petName || '已删除宠物' }}
                         </span>
-                        <n-tag size="tiny" round :bordered="false" type="info">
+                        <n-tag v-if="item.petSpecies" size="tiny" round :bordered="false" type="info">
                           {{ getEnumLabel(PET_SPECIES_LABELS, item.petSpecies) }}
                         </n-tag>
+                        <n-tag v-if="item.petDeleted" size="tiny" round :bordered="false">
+                          档案已删除
+                        </n-tag>
                         <span
+                          v-else
                           class="inline-flex items-center gap-1 text-[11px] font-medium text-brand bg-white border border-brand/25 px-2 py-0.5 rounded-full"
                         >
                           <FileHeart class="w-3 h-3" />

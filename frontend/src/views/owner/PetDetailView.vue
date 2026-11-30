@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import dayjs from 'dayjs'
 import { useDialog, useMessage, type FormInst, type FormRules } from 'naive-ui'
@@ -292,9 +292,12 @@ const selectedRuleObj = computed<ReminderRule | null>(() => {
   return reminderRules.value.find((r) => r.id === recordForm.ruleId) ?? null
 })
 
+const suppressAutoRuleRecalc = ref<boolean>(false)
+
 watch(
   () => recordForm.recordType,
   (nextType) => {
+    if (suppressAutoRuleRecalc.value) return
     if (!REMINDER_ELIGIBLE_TYPES.has(nextType)) {
       recordForm.ruleId = null
       recordForm.nextDueDate = null
@@ -310,7 +313,7 @@ watch(
 watch(
   () => recordForm.ruleId,
   (nextRuleId) => {
-    if (!nextRuleId) return
+    if (suppressAutoRuleRecalc.value || !nextRuleId) return
     const rule = reminderRules.value.find((r) => r.id === nextRuleId)
     if (!rule) return
     if (!recordForm.title.trim() || recordForm.title.trim() === lastAutoRuleTitle.value) {
@@ -329,7 +332,7 @@ watch(
 watch(
   () => recordForm.recordDate,
   (nextDate) => {
-    if (!nextDate || !recordForm.ruleId || manualDueDateTouched.value) return
+    if (suppressAutoRuleRecalc.value || !nextDate || !recordForm.ruleId || manualDueDateTouched.value) return
     const rule = reminderRules.value.find((r) => r.id === recordForm.ruleId)
     if (rule && rule.intervalDays > 0) {
       recordForm.nextDueDate = dayjs(nextDate)
@@ -733,10 +736,14 @@ function openCreateRecordModal(preset?: {
 function openEditRecordModal(record: HealthRecord): void {
   editingRecordId.value = record.id
   manualDueDateTouched.value = true
-  lastAutoRuleTitle.value = ''
+  suppressAutoRuleRecalc.value = true
+  const matchedRule = record.ruleId
+    ? reminderRules.value.find((r) => r.id === record.ruleId)
+    : null
+  lastAutoRuleTitle.value = matchedRule?.itemName ?? ''
 
   recordForm.recordType = record.recordType
-  recordForm.ruleId = null
+  recordForm.ruleId = record.ruleId ?? null
   recordForm.title = record.title
   recordForm.recordDate = record.recordDate
   recordForm.nextDueDate = record.nextDueDate || null
@@ -747,11 +754,18 @@ function openEditRecordModal(record: HealthRecord): void {
   recordForm.details = record.details || ''
   recordForm.attachmentUrls = [...(record.attachmentUrls ?? [])]
   recordModalOpen.value = true
+  nextTick(() => {
+    suppressAutoRuleRecalc.value = false
+  })
 }
 
 function handleNextDueDateManualChange(val: string | null): void {
-  recordForm.nextDueDate = val
+  const nextVal = val || null
+  recordForm.nextDueDate = nextVal
   manualDueDateTouched.value = true
+  if (!nextVal) {
+    recordForm.ruleId = null
+  }
 }
 
 async function handleSaveHealthRecord(): Promise<void> {
@@ -834,6 +848,18 @@ function handleDeleteHealthRecord(record: HealthRecord): void {
   })
 }
 
+function stripPetPrefixFromReminderTitle(rawTitle: string): string {
+  const trimmed = rawTitle.trim()
+  const petName = pet.value?.name?.trim()
+  if (!petName) return trimmed
+  const prefix = `${petName} - `
+  let result = trimmed
+  while (result.startsWith(prefix)) {
+    result = result.slice(prefix.length).trim()
+  }
+  return result || trimmed
+}
+
 function handleRecordFromReminder(reminder: HealthReminder): void {
   const matchedRule = reminder.ruleId
     ? reminderRules.value.find((r) => r.id === reminder.ruleId)
@@ -841,7 +867,7 @@ function handleRecordFromReminder(reminder: HealthReminder): void {
   openCreateRecordModal({
     recordType: reminder.recordType,
     ruleId: reminder.ruleId,
-    title: matchedRule?.itemName || reminder.title
+    title: matchedRule?.itemName || stripPetPrefixFromReminderTitle(reminder.title)
   })
 }
 
@@ -1869,8 +1895,8 @@ onMounted(() => {
               v-model:value="petForm.weightKg"
               :min="0.1"
               :max="120"
-              :step="0.5"
-              :precision="1"
+              :step="0.1"
+              :precision="2"
               class="w-full"
             >
               <template #suffix>kg</template>

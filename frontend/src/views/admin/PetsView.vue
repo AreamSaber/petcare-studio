@@ -179,14 +179,22 @@ const recordFormRules: FormRules = {
 
 watch(
   () => recordForm.recordType,
-  () => {
+  (nextType) => {
     recordForm.ruleId = null
     if (!isReminderEligibleType.value) {
       recordForm.nextDueDate = null
     }
-    if (recordForm.recordType === 'WEIGHT' && !recordForm.title.trim()) {
-      recordForm.title = '门店称重补录'
-      lastAutoTitle.value = '门店称重补录'
+    const petCurrentWeight = recordTargetPet.value?.weightKg ?? null
+    if (nextType === 'WEIGHT') {
+      if (recordForm.weightKg === null && petCurrentWeight !== null) {
+        recordForm.weightKg = petCurrentWeight
+      }
+      if (!recordForm.title.trim()) {
+        recordForm.title = '门店称重补录'
+        lastAutoTitle.value = '门店称重补录'
+      }
+    } else if (recordForm.weightKg !== null && recordForm.weightKg === petCurrentWeight) {
+      recordForm.weightKg = null
     }
   }
 )
@@ -278,8 +286,12 @@ function handleSpeciesChange(val: string | number | null): void {
 }
 
 function handleNextDueDateChange(val: string | [string, string] | null): void {
-  recordForm.nextDueDate = typeof val === 'string' ? val : null
+  const nextVal = typeof val === 'string' && val ? val : null
+  recordForm.nextDueDate = nextVal
   manualDueDateTouched.value = true
+  if (!nextVal) {
+    recordForm.ruleId = null
+  }
 }
 
 function handleReset(): void {
@@ -313,7 +325,7 @@ async function openRecordModal(pet: Pet): Promise<void> {
   recordForm.nextDueDate = null
   recordForm.institution = '宠悦家 PetCare Studio'
   recordForm.productOrDrug = ''
-  recordForm.weightKg = pet.weightKg ?? null
+  recordForm.weightKg = null
   recordForm.isAbnormal = false
   recordForm.details = ''
   recordForm.attachmentUrls = []

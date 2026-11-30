@@ -735,8 +735,8 @@ onMounted(() => {
               v-model:value="formModel.weightKg"
               :min="0.1"
               :max="120"
-              :step="0.5"
-              :precision="1"
+              :step="0.1"
+              :precision="2"
               placeholder="输入体重"
               class="w-full"
             >

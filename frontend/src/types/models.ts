@@ -488,6 +488,7 @@ export interface HealthRecord {
   title: string
   recordDate: string
   nextDueDate: string | null
+  ruleId?: number | null
   institution: string | null
   productOrDrug: string | null
   weightKg: number | null

@@ -111,11 +111,41 @@ public final class GroomerWorkbenchDtos {
             String petSizeLevel,
             String petCoatType,
             String petAvatarUrl,
+            boolean petDeleted,
             List<PetAlertTag> alertTags,
             List<String> itemNames,
             String ownerRemark,
             GroomingCheckup checkup
     ) {
+        public GroomerQueueItemVO(
+                Long id,
+                String orderNo,
+                LocalDate appointmentDate,
+                LocalTime startTime,
+                LocalTime endTime,
+                Integer totalDurationMinutes,
+                String status,
+                String serviceStage,
+                String cancelRequestStatus,
+                String ownerNickname,
+                String ownerPhoneMasked,
+                Long petId,
+                String petName,
+                String petSpecies,
+                String petBreed,
+                String petSizeLevel,
+                String petCoatType,
+                String petAvatarUrl,
+                List<PetAlertTag> alertTags,
+                List<String> itemNames,
+                String ownerRemark,
+                GroomingCheckup checkup
+        ) {
+            this(id, orderNo, appointmentDate, startTime, endTime, totalDurationMinutes,
+                    status, serviceStage, cancelRequestStatus, ownerNickname, ownerPhoneMasked,
+                    petId, petName, petSpecies, petBreed, petSizeLevel, petCoatType, petAvatarUrl,
+                    false, alertTags, itemNames, ownerRemark, checkup);
+        }
     }
 
     public record GroomerDashboardVO(
