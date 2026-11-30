@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import OwnerLayout from '@/layouts/OwnerLayout.vue'
-import PhasePlaceholderView from '@/views/PhasePlaceholderView.vue'
+import WorkspaceLayout from '@/layouts/WorkspaceLayout.vue'
 import { useAuthStore } from '@/stores/auth'
 import type { UserRole } from '@/types/enums'
 
@@ -114,98 +114,114 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '页面不存在' }
   },
 
-  // Phase 5 Groomer Workbench placeholder routes (RBAC active)
+  // Groomer Workbench routes (WorkspaceLayout)
   {
-    path: '/groomer/workbench',
-    name: 'GroomerWorkbench',
-    component: PhasePlaceholderView,
-    meta: { title: '洗护师今日工作台', requiresAuth: true, roles: ['GROOMER'] }
-  },
-  {
-    path: '/groomer/schedules',
-    name: 'GroomerSchedules',
-    component: PhasePlaceholderView,
-    meta: { title: '我的排班日历', requiresAuth: true, roles: ['GROOMER'] }
-  },
-  {
-    path: '/groomer/history',
-    name: 'GroomerHistory',
-    component: PhasePlaceholderView,
-    meta: { title: '历史洗护服务记录', requiresAuth: true, roles: ['GROOMER'] }
+    path: '/groomer',
+    component: WorkspaceLayout,
+    redirect: '/groomer/workbench',
+    meta: { requiresAuth: true, roles: ['GROOMER'] },
+    children: [
+      {
+        path: 'workbench',
+        name: 'GroomerWorkbench',
+        component: () => import('@/views/groomer/WorkbenchView.vue'),
+        meta: { title: '今日工作台', requiresAuth: true, roles: ['GROOMER'] }
+      },
+      {
+        path: 'schedules',
+        name: 'GroomerSchedules',
+        component: () => import('@/views/groomer/SchedulesView.vue'),
+        meta: { title: '我的排班', requiresAuth: true, roles: ['GROOMER'] }
+      },
+      {
+        path: 'history',
+        name: 'GroomerHistory',
+        component: () => import('@/views/groomer/HistoryView.vue'),
+        meta: { title: '历史服务记录', requiresAuth: true, roles: ['GROOMER'] }
+      }
+    ]
   },
 
-  // Phase 5 Admin Management placeholder routes (RBAC active)
+  // Admin Management routes (WorkspaceLayout)
   {
-    path: '/admin/dashboard',
-    name: 'AdminDashboard',
-    component: PhasePlaceholderView,
-    meta: { title: '门店经营看板', requiresAuth: true, roles: ['ADMIN'] }
-  },
-  {
-    path: '/admin/services',
-    name: 'AdminServices',
-    component: PhasePlaceholderView,
-    meta: { title: '服务与阶梯定价管理', requiresAuth: true, roles: ['ADMIN'] }
-  },
-  {
-    path: '/admin/groomers',
-    name: 'AdminGroomers',
-    component: PhasePlaceholderView,
-    meta: { title: '洗护师团队管理', requiresAuth: true, roles: ['ADMIN'] }
-  },
-  {
-    path: '/admin/schedules',
-    name: 'AdminSchedules',
-    component: PhasePlaceholderView,
-    meta: { title: '排班调度中心', requiresAuth: true, roles: ['ADMIN'] }
-  },
-  {
-    path: '/admin/appointments',
-    name: 'AdminAppointments',
-    component: PhasePlaceholderView,
-    meta: { title: '全店预约订单调度', requiresAuth: true, roles: ['ADMIN'] }
-  },
-  {
-    path: '/admin/pets',
-    name: 'AdminPets',
-    component: PhasePlaceholderView,
-    meta: { title: '全店宠物档案库', requiresAuth: true, roles: ['ADMIN'] }
-  },
-  {
-    path: '/admin/checkups',
-    name: 'AdminCheckups',
-    component: PhasePlaceholderView,
-    meta: { title: '初检异常健康跟进', requiresAuth: true, roles: ['ADMIN'] }
-  },
-  {
-    path: '/admin/reminder-rules',
-    name: 'AdminReminderRules',
-    component: PhasePlaceholderView,
-    meta: { title: '健康周期提醒规则', requiresAuth: true, roles: ['ADMIN'] }
-  },
-  {
-    path: '/admin/reviews',
-    name: 'AdminReviews',
-    component: PhasePlaceholderView,
-    meta: { title: '评价审核与回复', requiresAuth: true, roles: ['ADMIN'] }
-  },
-  {
-    path: '/admin/content',
-    name: 'AdminContent',
-    component: PhasePlaceholderView,
-    meta: { title: '轮播与公告管理', requiresAuth: true, roles: ['ADMIN'] }
-  },
-  {
-    path: '/admin/users',
-    name: 'AdminUsers',
-    component: PhasePlaceholderView,
-    meta: { title: '用户账号管理', requiresAuth: true, roles: ['ADMIN'] }
-  },
-  {
-    path: '/admin/logs',
-    name: 'AdminLogs',
-    component: PhasePlaceholderView,
-    meta: { title: '系统操作审计日志', requiresAuth: true, roles: ['ADMIN'] }
+    path: '/admin',
+    component: WorkspaceLayout,
+    redirect: '/admin/dashboard',
+    meta: { requiresAuth: true, roles: ['ADMIN'] },
+    children: [
+      {
+        path: 'dashboard',
+        name: 'AdminDashboard',
+        component: () => import('@/views/admin/DashboardView.vue'),
+        meta: { title: '经营健康看板', requiresAuth: true, roles: ['ADMIN'] }
+      },
+      {
+        path: 'services',
+        name: 'AdminServices',
+        component: () => import('@/views/admin/ServicesView.vue'),
+        meta: { title: '服务与定价', requiresAuth: true, roles: ['ADMIN'] }
+      },
+      {
+        path: 'groomers',
+        name: 'AdminGroomers',
+        component: () => import('@/views/admin/GroomersView.vue'),
+        meta: { title: '洗护师管理', requiresAuth: true, roles: ['ADMIN'] }
+      },
+      {
+        path: 'schedules',
+        name: 'AdminSchedules',
+        component: () => import('@/views/admin/SchedulesView.vue'),
+        meta: { title: '排班库存', requiresAuth: true, roles: ['ADMIN'] }
+      },
+      {
+        path: 'appointments',
+        name: 'AdminAppointments',
+        component: () => import('@/views/admin/AppointmentsView.vue'),
+        meta: { title: '预约调度', requiresAuth: true, roles: ['ADMIN'] }
+      },
+      {
+        path: 'pets',
+        name: 'AdminPets',
+        component: () => import('@/views/admin/PetsView.vue'),
+        meta: { title: '宠物档案', requiresAuth: true, roles: ['ADMIN'] }
+      },
+      {
+        path: 'checkups',
+        name: 'AdminCheckups',
+        component: () => import('@/views/admin/CheckupsView.vue'),
+        meta: { title: '初检异常台账', requiresAuth: true, roles: ['ADMIN'] }
+      },
+      {
+        path: 'reminder-rules',
+        name: 'AdminReminderRules',
+        component: () => import('@/views/admin/ReminderRulesView.vue'),
+        meta: { title: '提醒周期模板', requiresAuth: true, roles: ['ADMIN'] }
+      },
+      {
+        path: 'reviews',
+        name: 'AdminReviews',
+        component: () => import('@/views/admin/ReviewsView.vue'),
+        meta: { title: '评价管理', requiresAuth: true, roles: ['ADMIN'] }
+      },
+      {
+        path: 'content',
+        name: 'AdminContent',
+        component: () => import('@/views/admin/ContentView.vue'),
+        meta: { title: '轮播与公告', requiresAuth: true, roles: ['ADMIN'] }
+      },
+      {
+        path: 'users',
+        name: 'AdminUsers',
+        component: () => import('@/views/admin/UsersView.vue'),
+        meta: { title: '用户管理', requiresAuth: true, roles: ['ADMIN'] }
+      },
+      {
+        path: 'logs',
+        name: 'AdminLogs',
+        component: () => import('@/views/admin/OperationLogsView.vue'),
+        meta: { title: '操作日志', requiresAuth: true, roles: ['ADMIN'] }
+      }
+    ]
   },
 
   {
