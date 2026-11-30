@@ -16,6 +16,7 @@ public class JwtUtils {
 
     public static final String TOKEN_TYPE_ACCESS = "ACCESS";
     public static final String TOKEN_TYPE_REFRESH = "REFRESH";
+    public static final String CLAIM_TOKEN_VERSION = "tv";
 
     private final SecretKey secretKey;
     private final long accessExpireSeconds;
@@ -31,20 +32,31 @@ public class JwtUtils {
     }
 
     public String generateAccessToken(Long userId, String username, String role) {
-        return buildToken(userId, username, role, TOKEN_TYPE_ACCESS, accessExpireSeconds);
+        return generateAccessToken(userId, username, role, 1);
+    }
+
+    public String generateAccessToken(Long userId, String username, String role, Integer tokenVersion) {
+        return buildToken(userId, username, role, tokenVersion, TOKEN_TYPE_ACCESS, accessExpireSeconds);
     }
 
     public String generateRefreshToken(Long userId, String username, String role) {
-        return buildToken(userId, username, role, TOKEN_TYPE_REFRESH, refreshExpireSeconds);
+        return generateRefreshToken(userId, username, role, 1);
     }
 
-    private String buildToken(Long userId, String username, String role, String tokenType, long ttlSeconds) {
+    public String generateRefreshToken(Long userId, String username, String role, Integer tokenVersion) {
+        return buildToken(userId, username, role, tokenVersion, TOKEN_TYPE_REFRESH, refreshExpireSeconds);
+    }
+
+    private String buildToken(Long userId, String username, String role, Integer tokenVersion,
+                              String tokenType, long ttlSeconds) {
+        int safeTokenVersion = tokenVersion == null ? 1 : tokenVersion;
         Instant now = Instant.now();
         return Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim("username", username)
                 .claim("role", role)
                 .claim("tokenType", tokenType)
+                .claim(CLAIM_TOKEN_VERSION, safeTokenVersion)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusSeconds(ttlSeconds)))
                 .signWith(secretKey, Jwts.SIG.HS256)
@@ -57,6 +69,24 @@ public class JwtUtils {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+    }
+
+    public Integer extractTokenVersion(Claims claims) {
+        if (claims == null) {
+            return null;
+        }
+        Object raw = claims.get(CLAIM_TOKEN_VERSION);
+        if (raw instanceof Number number) {
+            return number.intValue();
+        }
+        if (raw instanceof String str) {
+            try {
+                return Integer.parseInt(str.trim());
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     public long getAccessExpireSeconds() {

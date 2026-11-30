@@ -139,6 +139,20 @@ async function fetchReviews(): Promise<void> {
     })
     reviews.value = res.records ?? []
     total.value = res.total ?? 0
+    if (reviews.value.length === 0 && page.value > 1 && total.value > 0) {
+      page.value = Math.max(1, Math.ceil(total.value / size.value))
+      const retryRes = await pageAdminReviewsApi({
+        groomerId: filters.groomerId ?? undefined,
+        visible: filters.visible === -1 ? undefined : filters.visible,
+        minRating: filters.minRating > 0 ? filters.minRating : undefined,
+        replied: repliedParam,
+        keyword: filters.keyword.trim() || undefined,
+        page: page.value,
+        size: size.value
+      })
+      reviews.value = retryRes.records ?? []
+      total.value = retryRes.total ?? 0
+    }
   } catch {
     // Handled globally by Axios interceptor
   } finally {
@@ -202,15 +216,19 @@ async function handleToggleVisibility(row: AdminReviewItem, nextVisible: boolean
     const updated = await toggleAdminReviewVisibilityApi(row.id, {
       visible: nextVisible ? 1 : 0
     })
-    const idx = reviews.value.findIndex((item) => item.id === row.id)
-    if (idx >= 0) {
-      reviews.value[idx] = updated
-    }
     message.success(
       nextVisible
         ? '评价已恢复前台公开展示，洗护师均分已重算'
         : '评价已设为隐藏，洗护师均分已重算'
     )
+    if (filters.visible !== -1) {
+      await fetchReviews()
+    } else {
+      const idx = reviews.value.findIndex((item) => item.id === row.id)
+      if (idx >= 0) {
+        reviews.value[idx] = updated
+      }
+    }
   } catch {
     // Handled globally by Axios interceptor
   } finally {

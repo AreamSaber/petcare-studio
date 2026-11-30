@@ -23,6 +23,7 @@ public class SysUser {
     private Integer status;
     private Integer loginFailCount;
     private LocalDateTime lockUntil;
+    private Integer tokenVersion;
     private LocalDateTime lastLoginAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

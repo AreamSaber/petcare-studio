@@ -56,7 +56,7 @@ public class ReviewController {
 
     @Operation(summary = "管理员以门店身份回复评价")
     @PreAuthorize("hasRole('ADMIN')")
-    @AuditLog(module = "REVIEW", action = "REPLY_REVIEW")
+    @AuditLog(module = "REVIEW", action = "回复服务评价")
     @PutMapping("/admin/reviews/{id}/reply")
     public Result<AdminReviewVO> replyReview(
             @PathVariable Long id,
@@ -66,7 +66,7 @@ public class ReviewController {
 
     @Operation(summary = "管理员切换评价前台可见状态（同步重算洗护师均分）")
     @PreAuthorize("hasRole('ADMIN')")
-    @AuditLog(module = "REVIEW", action = "TOGGLE_REVIEW_VISIBILITY")
+    @AuditLog(module = "REVIEW", action = "切换评价可见性")
     @PutMapping("/admin/reviews/{id}/visibility")
     public Result<AdminReviewVO> toggleReviewVisibility(
             @PathVariable Long id,

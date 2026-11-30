@@ -418,7 +418,7 @@ class Phase3CheckupAndHealthTest {
     }
 
     @Test
-    @DisplayName("T3.3 HealthRecord: Creating VACCINE record with ruleId auto-calculates nextDueDate, closes old reminders to DONE, and schedules new reminder")
+    @DisplayName("T3.3 HealthRecord: Creating VACCINE record with ruleId auto-calculates nextDueDate, closes matching-rule old reminders only, and schedules new reminder")
     void createVaccineWithRuleAutoCalculatesNextDueDateAndClosesOldReminders() {
         authenticateAs(4L, "owner_su", "苏晴", UserRole.OWNER, null);
 
@@ -432,8 +432,25 @@ class Phase3CheckupAndHealthTest {
         rule.setAdvanceDays(7);
         rule.setEnabled(1);
 
+        HealthReminder oldSameRule = new HealthReminder();
+        oldSameRule.setId(901L);
+        oldSameRule.setPetId(101L);
+        oldSameRule.setRuleId(1L);
+        oldSameRule.setRecordType(HealthRecordType.VACCINE.name());
+        oldSameRule.setTitle("糯米 - 犬六联/八联核心疫苗");
+        oldSameRule.setStatus(ReminderStatus.DUE_SOON.name());
+
+        HealthReminder oldOtherRule = new HealthReminder();
+        oldOtherRule.setId(902L);
+        oldOtherRule.setPetId(101L);
+        oldOtherRule.setRuleId(2L);
+        oldOtherRule.setRecordType(HealthRecordType.VACCINE.name());
+        oldOtherRule.setTitle("糯米 - 狂犬病疫苗");
+        oldOtherRule.setStatus(ReminderStatus.DUE_SOON.name());
+
         when(petMapper.selectById(101L)).thenReturn(pet);
         when(healthReminderRuleMapper.selectById(1L)).thenReturn(rule);
+        when(healthReminderMapper.selectList(any())).thenReturn(List.of(oldSameRule, oldOtherRule));
         when(healthRecordMapper.insert(any(HealthRecord.class))).thenAnswer(inv -> {
             HealthRecord r = inv.getArgument(0);
             r.setId(850L);
@@ -461,7 +478,7 @@ class Phase3CheckupAndHealthTest {
         LocalDate expectedDueDate = recordDate.plusDays(365);
         assertThat(created.nextDueDate()).isEqualTo(expectedDueDate);
 
-        // Old active VACCINE reminders closed to DONE via update(...)
+        // Old active VACCINE reminder matching ruleId=1 closed to DONE via update(...)
         verify(healthReminderMapper, times(1)).update(eq(null), any());
 
         // New UPCOMING reminder inserted with rule's advanceDays and auto-computed dueDate

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { computed, h, onMounted, onUnmounted, reactive, ref } from 'vue'
 import {
   NButton,
   NSwitch,
@@ -192,11 +192,15 @@ async function handleToggleServiceStatus(row: AdminServiceItem, nextVal: boolean
 
   try {
     const updated = await updateAdminServiceApi(row.id, payload)
-    const idx = services.value.findIndex((item) => item.id === row.id)
-    if (idx !== -1) {
-      services.value.splice(idx, 1, updated)
-    }
     message.success(`「${row.name}」已${nextStatus === 1 ? '上架' : '下架'}`)
+    if (serviceFilters.status !== null) {
+      await fetchServices()
+    } else {
+      const idx = services.value.findIndex((item) => item.id === row.id)
+      if (idx !== -1) {
+        services.value.splice(idx, 1, updated)
+      }
+    }
   } catch {
     // Interceptor shows error; state stays synced with server
   } finally {
@@ -386,7 +390,7 @@ interface PricingMatrixRow {
 }
 
 const DOG_SIZES: PetSizeLevel[] = ['SMALL', 'MEDIUM', 'LARGE']
-const CAT_SIZES: PetSizeLevel[] = ['SMALL', 'MEDIUM']
+const CAT_SIZES: PetSizeLevel[] = ['SMALL', 'MEDIUM', 'LARGE']
 const COAT_TYPES: CoatType[] = ['SHORT', 'LONG']
 
 const pricingDrawerOpen = ref<boolean>(false)
@@ -403,10 +407,15 @@ const quickFillForm = reactive<{
   baseDuration: 60
 })
 
-const pricingDrawerWidth = computed<number>(() => {
-  if (typeof window === 'undefined') return 780
-  return Math.min(820, Math.max(360, window.innerWidth - 32))
-})
+const viewportWidth = ref<number>(typeof window !== 'undefined' ? window.innerWidth : 1280)
+
+function handleViewportResize(): void {
+  viewportWidth.value = window.innerWidth
+}
+
+const pricingDrawerWidth = computed<number>(() =>
+  Math.min(820, Math.max(360, viewportWidth.value - 32))
+)
 
 const enabledPricingCount = computed<number>(
   () => pricingRows.value.filter((row) => row.enabled).length
@@ -968,7 +977,12 @@ const categoryColumns = computed<DataTableColumns<ServiceCategory>>(() => [
 ])
 
 onMounted(async () => {
+  window.addEventListener('resize', handleViewportResize)
   await Promise.all([fetchCategories(), fetchServices()])
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', handleViewportResize)
 })
 </script>
 

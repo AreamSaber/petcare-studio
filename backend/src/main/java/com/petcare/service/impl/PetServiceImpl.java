@@ -1,6 +1,7 @@
 package com.petcare.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.petcare.common.api.ErrorCode;
 import com.petcare.common.api.PageResult;
@@ -113,11 +114,50 @@ public class PetServiceImpl implements PetService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public PetVO updatePet(Long petId, PetSaveRequest request) {
-        Pet pet = requirePet(petId);
-        SecurityUtils.assertOwnerOrAdmin(pet.getOwnerId());
-        applyRequestFields(pet, request);
-        petMapper.updateById(pet);
-        return assemblePetVOs(List.of(pet), SecurityUtils.isAdmin()).get(0);
+        Pet existing = requirePet(petId);
+        SecurityUtils.assertOwnerOrAdmin(existing.getOwnerId());
+
+        BigDecimal oldWeight = existing.getWeightKg();
+        applyRequestFields(existing, request);
+        LocalDateTime now = LocalDateTime.now();
+        existing.setUpdatedAt(now);
+
+        petMapper.update(null, new LambdaUpdateWrapper<Pet>()
+                .eq(Pet::getId, petId)
+                .set(Pet::getName, existing.getName())
+                .set(Pet::getSpecies, existing.getSpecies())
+                .set(Pet::getBreed, existing.getBreed())
+                .set(Pet::getGender, existing.getGender())
+                .set(Pet::getBirthday, existing.getBirthday())
+                .set(Pet::getWeightKg, existing.getWeightKg())
+                .set(Pet::getSizeLevel, existing.getSizeLevel())
+                .set(Pet::getCoatType, existing.getCoatType())
+                .set(Pet::getNeutered, existing.getNeutered())
+                .set(Pet::getMicrochipNo, existing.getMicrochipNo())
+                .set(Pet::getAvatarUrl, existing.getAvatarUrl())
+                .set(Pet::getRemark, existing.getRemark())
+                .set(Pet::getUpdatedAt, now));
+
+        BigDecimal newWeight = existing.getWeightKg();
+        if (newWeight != null && (oldWeight == null || newWeight.compareTo(oldWeight) != 0)) {
+            LoginUser current = SecurityUtils.getCurrentUser();
+            HealthRecord weightRecord = new HealthRecord();
+            weightRecord.setPetId(petId);
+            weightRecord.setRecordType(HealthRecordType.WEIGHT.name());
+            weightRecord.setTitle("档案体重更新");
+            weightRecord.setRecordDate(LocalDate.now());
+            weightRecord.setInstitution(UserRole.ADMIN.name().equals(current.getRole()) ? "门店档案" : "居家建档");
+            weightRecord.setWeightKg(newWeight);
+            weightRecord.setIsAbnormal(0);
+            weightRecord.setDetails("更新宠物档案体重时自动同步记录。");
+            weightRecord.setAttachmentUrls(Collections.emptyList());
+            weightRecord.setCreatedBy(current.getUserId());
+            weightRecord.setCreatedRole(current.getRole());
+            healthRecordMapper.insert(weightRecord);
+        }
+
+        Pet updated = petMapper.selectById(petId);
+        return assemblePetVOs(List.of(updated != null ? updated : existing), SecurityUtils.isAdmin()).get(0);
     }
 
     @Override

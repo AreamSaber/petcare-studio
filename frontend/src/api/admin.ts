@@ -6,6 +6,7 @@ import type {
   AppointmentStatus,
   CancelRequestStatus,
   FollowUpStatus,
+  PayStatus,
   PetSpecies,
   ServiceItemType,
   UserRole
@@ -30,6 +31,7 @@ import type {
   CategoryPayload,
   DashboardOverview,
   FollowUpPayload,
+  ForceCancelPayload,
   GroomerCreatePayload,
   GroomerUpdatePayload,
   OperationLogItem,
@@ -70,8 +72,10 @@ export interface AdminSchedulesQuery {
 }
 
 export interface AdminAppointmentsQuery {
+  orderNo?: string
   keyword?: string
   status?: AppointmentStatus | string
+  payStatus?: PayStatus | string
   cancelRequestStatus?: CancelRequestStatus | string
   groomerId?: number
   startDate?: string
@@ -253,6 +257,14 @@ export function auditCancelRequestApi(
   config?: AxiosRequestConfig
 ): Promise<AppointmentDetail> {
   return httpPost<AppointmentDetail>(`/admin/appointments/${id}/cancel-audit`, payload, config)
+}
+
+export function forceCancelAdminAppointmentApi(
+  id: number,
+  payload: ForceCancelPayload,
+  config?: AxiosRequestConfig
+): Promise<AppointmentDetail> {
+  return httpPost<AppointmentDetail>(`/admin/appointments/${id}/force-cancel`, payload, config)
 }
 
 // ==================== Pets ====================

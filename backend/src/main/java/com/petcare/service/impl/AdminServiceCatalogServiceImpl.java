@@ -1,8 +1,10 @@
 package com.petcare.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.petcare.common.api.ErrorCode;
 import com.petcare.common.exception.BusinessException;
+import com.petcare.common.typehandler.StringListTypeHandler;
 import com.petcare.dto.service.ServiceAdminDtos.CategoryRequest;
 import com.petcare.dto.service.ServiceAdminDtos.PricingEntry;
 import com.petcare.dto.service.ServiceAdminDtos.PricingMatrixRequest;
@@ -65,16 +67,30 @@ public class AdminServiceCatalogServiceImpl implements AdminServiceCatalogServic
         String name = request.name().trim();
         assertCategoryNameUnique(name, id);
 
+        String icon = trimToNull(request.icon());
+        Integer sortOrder = request.sortOrder() != null ? request.sortOrder() : category.getSortOrder();
+        Integer status = request.status() != null
+                ? normalizeFlag(request.status(), 1, "分类状态")
+                : category.getStatus();
+        LocalDateTime now = LocalDateTime.now();
+
+        serviceCategoryMapper.update(null, new LambdaUpdateWrapper<ServiceCategory>()
+                .eq(ServiceCategory::getId, id)
+                .set(ServiceCategory::getName, name)
+                .set(ServiceCategory::getIcon, icon)
+                .set(ServiceCategory::getSortOrder, sortOrder)
+                .set(ServiceCategory::getStatus, status)
+                .set(ServiceCategory::getUpdatedAt, now));
+
+        ServiceCategory updated = serviceCategoryMapper.selectById(id);
+        if (updated != null) {
+            return updated;
+        }
         category.setName(name);
-        category.setIcon(trimToNull(request.icon()));
-        if (request.sortOrder() != null) {
-            category.setSortOrder(request.sortOrder());
-        }
-        if (request.status() != null) {
-            category.setStatus(normalizeFlag(request.status(), 1, "分类状态"));
-        }
-        category.setUpdatedAt(LocalDateTime.now());
-        serviceCategoryMapper.updateById(category);
+        category.setIcon(icon);
+        category.setSortOrder(sortOrder);
+        category.setStatus(status);
+        category.setUpdatedAt(now);
         return category;
     }
 
@@ -138,24 +154,50 @@ public class AdminServiceCatalogServiceImpl implements AdminServiceCatalogServic
         requireCategory(request.categoryId());
         String species = normalizeApplicableSpecies(request.applicableSpecies());
 
+        String name = request.name().trim();
+        String coverUrl = trimToNull(request.coverUrl());
+        String summary = trimToNull(request.summary());
+        List<String> steps = sanitizeSteps(request.serviceSteps());
+        List<String> stepsToPersist = steps.isEmpty() ? null : steps;
+        Integer isFeatured = request.isFeatured() != null
+                ? normalizeFlag(request.isFeatured(), 0, "是否首页推荐")
+                : item.getIsFeatured();
+        Integer sortOrder = request.sortOrder() != null ? request.sortOrder() : item.getSortOrder();
+        Integer status = request.status() != null
+                ? normalizeFlag(request.status(), 1, "上架状态")
+                : item.getStatus();
+        LocalDateTime now = LocalDateTime.now();
+
+        serviceItemMapper.update(null, new LambdaUpdateWrapper<ServiceItem>()
+                .eq(ServiceItem::getId, id)
+                .set(ServiceItem::getCategoryId, request.categoryId())
+                .set(ServiceItem::getName, name)
+                .set(ServiceItem::getItemType, request.itemType().name())
+                .set(ServiceItem::getApplicableSpecies, species)
+                .set(ServiceItem::getCoverUrl, coverUrl)
+                .set(ServiceItem::getSummary, summary)
+                .set(ServiceItem::getServiceSteps, stepsToPersist,
+                        "jdbcType=VARCHAR,typeHandler=" + StringListTypeHandler.class.getName())
+                .set(ServiceItem::getIsFeatured, isFeatured)
+                .set(ServiceItem::getSortOrder, sortOrder)
+                .set(ServiceItem::getStatus, status)
+                .set(ServiceItem::getUpdatedAt, now));
+
+        ServiceItem updated = serviceItemMapper.selectById(id);
+        if (updated != null) {
+            return updated;
+        }
         item.setCategoryId(request.categoryId());
-        item.setName(request.name().trim());
+        item.setName(name);
         item.setItemType(request.itemType().name());
         item.setApplicableSpecies(species);
-        item.setCoverUrl(trimToNull(request.coverUrl()));
-        item.setSummary(trimToNull(request.summary()));
-        item.setServiceSteps(sanitizeSteps(request.serviceSteps()));
-        if (request.isFeatured() != null) {
-            item.setIsFeatured(normalizeFlag(request.isFeatured(), 0, "是否首页推荐"));
-        }
-        if (request.sortOrder() != null) {
-            item.setSortOrder(request.sortOrder());
-        }
-        if (request.status() != null) {
-            item.setStatus(normalizeFlag(request.status(), 1, "上架状态"));
-        }
-        item.setUpdatedAt(LocalDateTime.now());
-        serviceItemMapper.updateById(item);
+        item.setCoverUrl(coverUrl);
+        item.setSummary(summary);
+        item.setServiceSteps(steps);
+        item.setIsFeatured(isFeatured);
+        item.setSortOrder(sortOrder);
+        item.setStatus(status);
+        item.setUpdatedAt(now);
         return item;
     }
 

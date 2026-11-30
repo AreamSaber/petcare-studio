@@ -1,8 +1,11 @@
 package com.petcare.service.impl;
 
 import com.petcare.common.api.ErrorCode;
+import com.petcare.common.enums.UserRole;
 import com.petcare.common.exception.BusinessException;
 import com.petcare.common.util.FileMagicUtils;
+import com.petcare.common.util.SecurityUtils;
+import com.petcare.security.LoginUser;
 import com.petcare.service.FileStorageService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,8 +31,10 @@ import java.util.UUID;
 public class FileStorageServiceImpl implements FileStorageService {
 
     private static final Set<String> ALLOWED_BIZ_TYPES = Set.of(
-            "avatar", "pet", "service", "checkup", "health", "review", "banner"
+            "avatar", "pet", "service", "checkup", "health", "review", "banner", "general"
     );
+    private static final Set<String> ADMIN_ONLY_BIZ_TYPES = Set.of("banner", "service");
+    private static final Set<String> STAFF_ONLY_BIZ_TYPES = Set.of("checkup");
     private static final DateTimeFormatter YEAR_FMT = DateTimeFormatter.ofPattern("yyyy");
     private static final DateTimeFormatter MONTH_FMT = DateTimeFormatter.ofPattern("MM");
 
@@ -52,18 +57,18 @@ public class FileStorageServiceImpl implements FileStorageService {
         if (!ALLOWED_BIZ_TYPES.contains(safeBiz)) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "不支持的业务文件分类：" + safeBiz);
         }
+        assertBizTypeRoleAllowed(safeBiz);
         if (file.getSize() > maxSizeBytes) {
             throw new BusinessException(ErrorCode.FILE_SIZE_EXCEEDED);
         }
 
-        byte[] header = new byte[12];
-        int bytesRead;
+        byte[] header;
         try (InputStream is = file.getInputStream()) {
-            bytesRead = is.read(header);
+            header = FileMagicUtils.readMagicHeader(is);
         } catch (IOException ex) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "读取上传文件失败");
         }
-        if (bytesRead < 12) {
+        if (header.length < FileMagicUtils.MAGIC_HEADER_LENGTH) {
             throw new BusinessException(ErrorCode.FILE_TYPE_NOT_ALLOWED);
         }
 
@@ -98,5 +103,21 @@ public class FileStorageServiceImpl implements FileStorageService {
         data.put("size", file.getSize());
         data.put("bizType", safeBiz);
         return data;
+    }
+
+    private void assertBizTypeRoleAllowed(String safeBiz) {
+        LoginUser currentUser = SecurityUtils.getCurrentUserOrNull();
+        if (currentUser == null) {
+            return;
+        }
+        String role = currentUser.getRole();
+        if (ADMIN_ONLY_BIZ_TYPES.contains(safeBiz) && !UserRole.ADMIN.name().equals(role)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "仅管理员可上传该业务分类图片：" + safeBiz);
+        }
+        if (STAFF_ONLY_BIZ_TYPES.contains(safeBiz)
+                && !UserRole.GROOMER.name().equals(role)
+                && !UserRole.ADMIN.name().equals(role)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "仅洗护师或管理员可上传初检图片");
+        }
     }
 }

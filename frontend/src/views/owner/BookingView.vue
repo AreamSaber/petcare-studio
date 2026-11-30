@@ -75,6 +75,8 @@ const allServices = ref<PublicService[]>([])
 const selectedPetId = ref<number | null>(null)
 const selectedPackageId = ref<number | null>(null)
 const selectedAddonIds = ref<number[]>([])
+const pendingPresetPackageId = ref<number | null>(null)
+const pendingPresetAddonIds = ref<number[]>([])
 const selectedDate = ref<string>(dayjs().format('YYYY-MM-DD'))
 const selectedGroomerId = ref<number | null>(null)
 const selectedStartTime = ref<string | null>(null)
@@ -201,12 +203,79 @@ function countAvailableSlots(groomer: GroomerSlots): number {
   return groomer.slots.filter((s) => s.available).length
 }
 
+function applyPresetServicesForPet(
+  pet: Pet,
+  presetPkgId: number | null,
+  presetAddonIds: number[]
+): void {
+  const validPkgIds = new Set(
+    allServices.value
+      .filter((s) => s.itemType === 'PACKAGE' && findMatchedPricing(s, pet) !== null)
+      .map((s) => s.id)
+  )
+  const validAddonIds = new Set(
+    allServices.value
+      .filter((s) => s.itemType === 'ADDON' && findMatchedPricing(s, pet) !== null)
+      .map((s) => s.id)
+  )
+
+  const incompatibleNames: string[] = []
+
+  if (presetPkgId !== null) {
+    if (validPkgIds.has(presetPkgId)) {
+      selectedPackageId.value = presetPkgId
+      bookingStore.packageServiceId = presetPkgId
+    } else {
+      const pkg = allServices.value.find((s) => s.id === presetPkgId)
+      if (pkg) {
+        incompatibleNames.push(pkg.name)
+      }
+      selectedPackageId.value = null
+      bookingStore.packageServiceId = null
+    }
+  }
+
+  if (presetAddonIds.length > 0) {
+    const matchedAddonsList: number[] = []
+    for (const id of presetAddonIds) {
+      if (validAddonIds.has(id)) {
+        if (!matchedAddonsList.includes(id)) {
+          matchedAddonsList.push(id)
+        }
+      } else {
+        const addon = allServices.value.find((s) => s.id === id)
+        if (addon) {
+          incompatibleNames.push(addon.name)
+        }
+      }
+    }
+    selectedAddonIds.value = matchedAddonsList
+    bookingStore.addonServiceIds = [...matchedAddonsList]
+  }
+
+  if (incompatibleNames.length > 0) {
+    message.info(
+      `预选服务「${incompatibleNames.join('、')}」暂不适配「${pet.name}」，已为您自动过滤`
+    )
+  }
+}
+
 function selectPet(pet: Pet): void {
   if (selectedPetId.value === pet.id) return
   selectedPetId.value = pet.id
   bookingStore.petId = pet.id
   selectedStartTime.value = null
   bookingStore.selectedStartTime = null
+
+  // Restore deferred pre-selected package/addons for multi-pet owners on first pet selection
+  if (pendingPresetPackageId.value !== null || pendingPresetAddonIds.value.length > 0) {
+    const presetPkgId = pendingPresetPackageId.value
+    const presetAddons = [...pendingPresetAddonIds.value]
+    pendingPresetPackageId.value = null
+    pendingPresetAddonIds.value = []
+    applyPresetServicesForPet(pet, presetPkgId, presetAddons)
+    return
+  }
 
   // Keep package/addons only if compatible with the new pet
   const validPkgIds = new Set(
@@ -442,7 +511,9 @@ onMounted(async () => {
     const queryGroomerId = route.query.groomerId ? Number(route.query.groomerId) : null
 
     const initPetId = bookingStore.petId ?? queryPetId
-    const initPkgId = bookingStore.packageServiceId ?? queryServiceId
+    const rawInitPkgId = bookingStore.packageServiceId ?? queryServiceId
+    const initPkgId = rawInitPkgId && !Number.isNaN(rawInitPkgId) ? rawInitPkgId : null
+    const initAddonIds = [...bookingStore.addonServiceIds]
     const initGroomerId = bookingStore.selectedGroomerId ?? queryGroomerId
 
     if (initGroomerId && !Number.isNaN(initGroomerId)) {
@@ -464,17 +535,14 @@ onMounted(async () => {
     }
 
     const activePet = selectedPet.value
-    if (activePet && initPkgId) {
-      const targetSvc = allServices.value.find((s) => s.id === initPkgId && s.itemType === 'PACKAGE')
-      if (targetSvc && findMatchedPricing(targetSvc, activePet)) {
-        selectedPackageId.value = targetSvc.id
+    if (activePet) {
+      if (initPkgId !== null || initAddonIds.length > 0) {
+        applyPresetServicesForPet(activePet, initPkgId, initAddonIds)
       }
-    }
-    if (activePet && bookingStore.addonServiceIds.length > 0) {
-      selectedAddonIds.value = bookingStore.addonServiceIds.filter((id) => {
-        const svc = allServices.value.find((s) => s.id === id && s.itemType === 'ADDON')
-        return Boolean(svc && findMatchedPricing(svc, activePet))
-      })
+    } else if (initPkgId !== null || initAddonIds.length > 0) {
+      // Multi-pet owner hasn't picked a pet yet: hold pre-selected services until selectPet()
+      pendingPresetPackageId.value = initPkgId
+      pendingPresetAddonIds.value = initAddonIds
     }
   } catch {
     // Handled by interceptor

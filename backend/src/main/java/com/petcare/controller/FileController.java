@@ -1,6 +1,7 @@
 package com.petcare.controller;
 
 import com.petcare.common.api.Result;
+import com.petcare.common.util.SecurityUtils;
 import com.petcare.service.FileStorageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -27,6 +28,7 @@ public class FileController {
     public Result<Map<String, Object>> upload(
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "bizType", defaultValue = "pet") String bizType) {
+        SecurityUtils.getCurrentUser();
         return Result.ok(fileStorageService.storeImage(file, bizType));
     }
 }

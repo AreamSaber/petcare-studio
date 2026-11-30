@@ -42,14 +42,14 @@ public class AdminServiceController {
     }
 
     @Operation(summary = "新增服务分类")
-    @AuditLog(module = "SERVICE", action = "CREATE_CATEGORY")
+    @AuditLog(module = "SERVICE", action = "新增服务分类")
     @PostMapping("/service-categories")
     public Result<ServiceCategory> createCategory(@Valid @RequestBody CategoryRequest request) {
         return Result.ok(adminServiceCatalogService.createCategory(request));
     }
 
     @Operation(summary = "更新服务分类")
-    @AuditLog(module = "SERVICE", action = "UPDATE_CATEGORY")
+    @AuditLog(module = "SERVICE", action = "更新服务分类")
     @PutMapping("/service-categories/{id}")
     public Result<ServiceCategory> updateCategory(@PathVariable Long id,
                                                   @Valid @RequestBody CategoryRequest request) {
@@ -57,7 +57,7 @@ public class AdminServiceController {
     }
 
     @Operation(summary = "删除服务分类")
-    @AuditLog(module = "SERVICE", action = "DELETE_CATEGORY")
+    @AuditLog(module = "SERVICE", action = "删除服务分类")
     @DeleteMapping("/service-categories/{id}")
     public Result<Void> deleteCategory(@PathVariable Long id) {
         adminServiceCatalogService.deleteCategory(id);
@@ -75,14 +75,14 @@ public class AdminServiceController {
     }
 
     @Operation(summary = "新增服务项目")
-    @AuditLog(module = "SERVICE", action = "CREATE_SERVICE")
+    @AuditLog(module = "SERVICE", action = "新增服务项目")
     @PostMapping("/services")
     public Result<ServiceItem> createService(@Valid @RequestBody ServiceItemRequest request) {
         return Result.ok(adminServiceCatalogService.createService(request));
     }
 
     @Operation(summary = "更新服务项目与上下架状态")
-    @AuditLog(module = "SERVICE", action = "UPDATE_SERVICE")
+    @AuditLog(module = "SERVICE", action = "更新服务项目")
     @PutMapping("/services/{id}")
     public Result<ServiceItem> updateService(@PathVariable Long id,
                                              @Valid @RequestBody ServiceItemRequest request) {
@@ -90,7 +90,7 @@ public class AdminServiceController {
     }
 
     @Operation(summary = "删除服务项目")
-    @AuditLog(module = "SERVICE", action = "DELETE_SERVICE")
+    @AuditLog(module = "SERVICE", action = "删除服务项目")
     @DeleteMapping("/services/{id}")
     public Result<Void> deleteService(@PathVariable Long id) {
         adminServiceCatalogService.deleteService(id);
@@ -104,7 +104,7 @@ public class AdminServiceController {
     }
 
     @Operation(summary = "批量保存服务阶梯定价矩阵")
-    @AuditLog(module = "SERVICE", action = "SAVE_PRICING_MATRIX")
+    @AuditLog(module = "SERVICE", action = "保存阶梯定价矩阵")
     @PutMapping("/services/{id}/pricings")
     public Result<List<ServicePricing>> savePricingMatrix(@PathVariable Long id,
                                                           @Valid @RequestBody PricingMatrixRequest request) {

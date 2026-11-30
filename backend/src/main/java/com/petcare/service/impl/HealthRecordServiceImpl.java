@@ -45,6 +45,7 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -170,7 +171,13 @@ public class HealthRecordServiceImpl implements HealthRecordService {
         }
 
         if (REMINDER_RECORD_TYPES.contains(request.recordType())) {
-            closeActiveReminders(petId, request.recordType().name());
+            closeActiveReminders(
+                    petId,
+                    request.recordType().name(),
+                    matchedRule != null ? matchedRule.getId() : null,
+                    record.getTitle(),
+                    record.getRecordDate()
+            );
             if (resolvedNextDueDate != null) {
                 createAndMaybeDispatchReminder(pet, record, matchedRule, resolvedNextDueDate);
             }
@@ -209,7 +216,10 @@ public class HealthRecordServiceImpl implements HealthRecordService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "下次到期日期不能早于记录执行日期");
         }
 
-        boolean wasWeight = HealthRecordType.WEIGHT.name().equals(existing.getRecordType());
+        String oldType = existing.getRecordType();
+        boolean wasWeight = HealthRecordType.WEIGHT.name().equals(oldType);
+        boolean wasReminderType = isReminderRecordType(oldType);
+        boolean isReminderType = REMINDER_RECORD_TYPES.contains(request.recordType());
         String newTitle = request.title().trim();
         String newInstitution = trimToNull(request.institution());
         String newProduct = trimToNull(request.productOrDrug());
@@ -242,8 +252,12 @@ public class HealthRecordServiceImpl implements HealthRecordService {
             syncLatestPetWeight(petId);
         }
 
-        if (REMINDER_RECORD_TYPES.contains(request.recordType())) {
+        if (isReminderType) {
             syncReminderForUpdatedRecord(pet, existing, matchedRule, resolvedNextDueDate);
+        } else if (wasReminderType) {
+            healthReminderMapper.delete(new LambdaQueryWrapper<HealthReminder>()
+                    .eq(HealthReminder::getSourceRecordId, recordId)
+                    .in(HealthReminder::getStatus, ACTIVE_REMINDER_STATUSES));
         }
 
         HealthRecord updated = healthRecordMapper.selectById(recordId);
@@ -451,13 +465,80 @@ public class HealthRecordServiceImpl implements HealthRecordService {
         return dispatchedCount;
     }
 
-    private void closeActiveReminders(Long petId, String recordType) {
-        healthReminderMapper.update(null, new LambdaUpdateWrapper<HealthReminder>()
+    private void closeActiveReminders(Long petId, String recordType, Long ruleId, String title, LocalDate recordDate) {
+        List<HealthReminder> activeReminders = healthReminderMapper.selectList(new LambdaQueryWrapper<HealthReminder>()
                 .eq(HealthReminder::getPetId, petId)
                 .eq(HealthReminder::getRecordType, recordType)
+                .in(HealthReminder::getStatus, ACTIVE_REMINDER_STATUSES));
+        if (activeReminders.isEmpty()) {
+            return;
+        }
+
+        String normalizedTitle = trimToNull(title);
+        List<HealthReminder> matchedCandidates = activeReminders.stream()
+                .filter(r -> {
+                    if (ruleId != null) {
+                        return ruleId.equals(r.getRuleId());
+                    }
+                    return r.getRuleId() == null && matchesCustomReminderTitle(r.getTitle(), normalizedTitle);
+                })
+                .toList();
+        if (matchedCandidates.isEmpty()) {
+            return;
+        }
+
+        Set<Long> sourceRecordIds = matchedCandidates.stream()
+                .map(HealthReminder::getSourceRecordId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, HealthRecord> sourceRecordMap = sourceRecordIds.isEmpty()
+                ? Collections.emptyMap()
+                : healthRecordMapper.selectBatchIds(sourceRecordIds).stream()
+                        .collect(Collectors.toMap(HealthRecord::getId, Function.identity()));
+
+        List<Long> idsToClose = matchedCandidates.stream()
+                .filter(r -> {
+                    if (recordDate != null && r.getSourceRecordId() != null) {
+                        HealthRecord sourceRecord = sourceRecordMap.get(r.getSourceRecordId());
+                        if (sourceRecord != null
+                                && sourceRecord.getRecordDate() != null
+                                && recordDate.isBefore(sourceRecord.getRecordDate())) {
+                            return false;
+                        }
+                    }
+                    return true;
+                })
+                .map(HealthReminder::getId)
+                .filter(Objects::nonNull)
+                .toList();
+        if (idsToClose.isEmpty()) {
+            return;
+        }
+
+        healthReminderMapper.update(null, new LambdaUpdateWrapper<HealthReminder>()
+                .in(HealthReminder::getId, idsToClose)
                 .in(HealthReminder::getStatus, ACTIVE_REMINDER_STATUSES)
                 .set(HealthReminder::getStatus, ReminderStatus.DONE.name())
                 .set(HealthReminder::getCompletedAt, LocalDateTime.now()));
+    }
+
+    private boolean matchesCustomReminderTitle(String reminderTitle, String recordTitle) {
+        if (!StringUtils.hasText(reminderTitle) || !StringUtils.hasText(recordTitle)) {
+            return false;
+        }
+        String candidate = reminderTitle.trim();
+        return candidate.equals(recordTitle) || candidate.endsWith(recordTitle);
+    }
+
+    private boolean isReminderRecordType(String recordType) {
+        if (!StringUtils.hasText(recordType)) {
+            return false;
+        }
+        try {
+            return REMINDER_RECORD_TYPES.contains(HealthRecordType.valueOf(recordType));
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     private void createAndMaybeDispatchReminder(Pet pet, HealthRecord record, HealthReminderRule rule, LocalDate dueDate) {
@@ -502,7 +583,13 @@ public class HealthRecordServiceImpl implements HealthRecordService {
         }
 
         if (linked == null) {
-            closeActiveReminders(pet.getId(), record.getRecordType());
+            closeActiveReminders(
+                    pet.getId(),
+                    record.getRecordType(),
+                    rule != null ? rule.getId() : null,
+                    record.getTitle(),
+                    record.getRecordDate()
+            );
             createAndMaybeDispatchReminder(pet, record, rule, dueDate);
             return;
         }

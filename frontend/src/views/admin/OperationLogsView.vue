@@ -33,6 +33,7 @@ const MODULE_LABELS: Record<string, string> = {
   SCHEDULE: '排班库存',
   APPOINTMENT: '预约调度',
   HEALTH: '宠物健康',
+  REMINDER_RULE: '提醒周期模板',
   REVIEW: '评价管理',
   CONTENT: '内容管理',
   USER: '用户管理',
@@ -46,6 +47,7 @@ const MODULE_OPTIONS: SelectOption[] = [
   { label: '排班库存 (SCHEDULE)', value: 'SCHEDULE' },
   { label: '预约调度 (APPOINTMENT)', value: 'APPOINTMENT' },
   { label: '宠物健康 (HEALTH)', value: 'HEALTH' },
+  { label: '提醒周期模板 (REMINDER_RULE)', value: 'REMINDER_RULE' },
   { label: '评价管理 (REVIEW)', value: 'REVIEW' },
   { label: '内容管理 (CONTENT)', value: 'CONTENT' },
   { label: '用户管理 (USER)', value: 'USER' },
@@ -248,7 +250,7 @@ const columns = computed<DataTableColumns<OperationLogItem>>(() => [
   {
     title: '模块',
     key: 'module',
-    width: 90,
+    width: 108,
     render(row) {
       const label = MODULE_LABELS[row.module] || row.module
       return h(
@@ -270,7 +272,7 @@ const columns = computed<DataTableColumns<OperationLogItem>>(() => [
   {
     title: '请求接口',
     key: 'requestPath',
-    minWidth: 198,
+    minWidth: 180,
     ellipsis: { tooltip: true },
     render(row) {
       const method = (row.requestMethod || 'GET').toUpperCase()

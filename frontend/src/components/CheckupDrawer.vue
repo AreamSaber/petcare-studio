@@ -29,11 +29,12 @@ import {
   type CheckupSkinStatus
 } from '@/types/enums'
 import type { PetAlertTag } from '@/types/models'
-import type { CheckupSubmitResult, GroomerQueueItem } from '@/types/workspace'
+import type { CheckupSubmitResult, GroomerQueueItem, GroomingCheckupEntity } from '@/types/workspace'
 
 const props = defineProps<{
   show: boolean
   appointment: GroomerQueueItem | null
+  initialCheckup?: GroomingCheckupEntity | null
 }>()
 
 const emit = defineEmits<{
@@ -113,6 +114,7 @@ const form = reactive<CheckupFormState>({
 const submitting = ref<boolean>(false)
 const submitMode = ref<'continue' | 'abort' | null>(null)
 const findingsError = ref<string>('')
+const isReviseMode = computed<boolean>(() => Boolean(props.initialCheckup))
 
 function resetForm(): void {
   form.alertConfirmed = false
@@ -128,11 +130,27 @@ function resetForm(): void {
   submitMode.value = null
 }
 
+function populateForm(initial?: GroomingCheckupEntity | null): void {
+  resetForm()
+  if (!initial) return
+  form.alertConfirmed = initial.alertConfirmed === 1
+  form.skinStatus = initial.skinStatus || 'NORMAL'
+  form.earStatus = initial.earStatus || 'NORMAL'
+  form.coatStatus = initial.coatStatus || 'NORMAL'
+  form.moodStatus = initial.moodStatus || 'CALM'
+  form.weightKg =
+    initial.weightKg !== null && initial.weightKg !== undefined
+      ? Number(initial.weightKg)
+      : null
+  form.findings = initial.findings ?? ''
+  form.photoUrls = Array.isArray(initial.photoUrls) ? [...initial.photoUrls] : []
+}
+
 watch(
-  [() => props.show, () => props.appointment?.id],
+  [() => props.show, () => props.appointment?.id, () => props.initialCheckup],
   ([isOpen]) => {
     if (isOpen) {
-      resetForm()
+      populateForm(props.initialCheckup)
     }
   },
   { immediate: true }
@@ -229,12 +247,18 @@ async function doSubmit(suitableForGrooming: boolean): Promise<void> {
 
     if (suitableForGrooming) {
       message.success(
-        result.hasAbnormality
-          ? '初检已归档并发送健康预警，订单已进入洗浴清洁阶段'
-          : '健康初检已完成并归档，订单已进入洗浴清洁阶段'
+        isReviseMode.value
+          ? '健康初检单已修订归档，订单已进入洗浴清洁阶段'
+          : result.hasAbnormality
+            ? '初检已归档并发送健康预警，订单已进入洗浴清洁阶段'
+            : '健康初检已完成并归档，订单已进入洗浴清洁阶段'
       )
     } else {
-      message.warning('已提交不适宜洗护评估并通知宠物主与管理员审核退款')
+      message.warning(
+        isReviseMode.value
+          ? '已重新提交不适宜洗护评估并通知管理员再次审核退款'
+          : '已提交不适宜洗护评估并通知宠物主与管理员审核退款'
+      )
     }
 
     emit('submitted', result)
@@ -323,8 +347,13 @@ onBeforeUnmount(() => {
             <Stethoscope class="w-4 h-4" />
           </div>
           <div class="min-w-0">
-            <div class="text-[15px] font-bold text-[#1F2937] leading-tight">
-              洗护前健康初检安全单
+            <div class="flex items-center gap-2">
+              <div class="text-[15px] font-bold text-[#1F2937] leading-tight">
+                {{ isReviseMode ? '修订健康初检单' : '洗护前健康初检安全单' }}
+              </div>
+              <n-tag v-if="isReviseMode" size="tiny" round :bordered="false" type="warning">
+                驳回修订
+              </n-tag>
             </div>
             <div v-if="appointment" class="text-xs text-[#6B7280] mt-0.5 tabular-nums truncate">
               单号 {{ appointment.orderNo }} · {{ appointment.startTime?.slice(0, 5) }} - {{ appointment.endTime?.slice(0, 5) }}
@@ -441,6 +470,20 @@ onBeforeUnmount(() => {
 
         <!-- SCROLLABLE MIDDLE CHECKUP FORM -->
         <div class="flex-1 overflow-y-auto px-5 py-4 space-y-5 bg-white">
+          <!-- Revision Guidance Callout -->
+          <div
+            v-if="isReviseMode"
+            class="rounded-xl border border-[#F59E0B] bg-[#FFFBEB] px-4 py-3 flex items-start gap-2.5 text-xs text-[#92400E] leading-relaxed"
+          >
+            <AlertTriangle class="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
+            <div>
+              <div class="font-semibold text-[#B45309] mb-0.5">驳回后修订初检单</div>
+              <div>
+                管理员已驳回原初检中止申请，以下已为您自动预填原初检记录。请重新核验爱宠体况后修订提交，若确认适宜洗护将直接进入洗浴阶段。
+              </div>
+            </div>
+          </div>
+
           <!-- 4-Dimension Structured Radio Chip Groups -->
           <div class="space-y-4">
             <div class="flex items-center gap-1.5 text-sm font-bold text-[#1F2937]">

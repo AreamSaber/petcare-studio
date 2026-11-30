@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, type Component } from 'vue'
 import { useRouter } from 'vue-router'
+import { useMessage } from 'naive-ui'
 import {
   AlertTriangle,
   ArrowRight,
@@ -39,6 +40,7 @@ import type {
 } from '@/types/models'
 
 const router = useRouter()
+const message = useMessage()
 const authStore = useAuthStore()
 const bookingStore = useBookingStore()
 
@@ -143,17 +145,54 @@ function hasValidImage(key: string, url: string | null | undefined): boolean {
   return Boolean(url && !failedImages.value[key])
 }
 
+function guardOwnerBookingEntry(): boolean {
+  if (authStore.isLoggedIn && !authStore.isOwner) {
+    message.info('当前为洗护师/管理员账号，如需体验预约请切换宠物主账号')
+    return false
+  }
+  return true
+}
+
+function handleGoBooking(): void {
+  if (!guardOwnerBookingEntry()) return
+  router.push('/booking')
+}
+
+function handleQuickAction(path: string): void {
+  if (path === '/booking') {
+    handleGoBooking()
+    return
+  }
+  if ((path === '/pets' || path === '/reminders') && authStore.isLoggedIn && !authStore.isOwner) {
+    message.info('当前为洗护师/管理员账号，如需体验预约或宠物主功能请切换宠物主账号')
+    return
+  }
+  router.push(path)
+}
+
 function handleBannerAction(banner: BannerNotice): void {
   const target = banner.linkUrl?.trim() || '/booking'
   if (/^https?:\/\//i.test(target)) {
     window.open(target, '_blank', 'noopener,noreferrer')
     return
   }
-  router.push(target.startsWith('/') ? target : `/${target}`)
+  const normalized = target.startsWith('/') ? target : `/${target}`
+  if (normalized === '/booking' || normalized.startsWith('/booking?')) {
+    if (!guardOwnerBookingEntry()) return
+  } else if (
+    (normalized === '/pets' || normalized === '/reminders' || normalized === '/appointments') &&
+    authStore.isLoggedIn &&
+    !authStore.isOwner
+  ) {
+    message.info('当前为洗护师/管理员账号，如需体验预约或宠物主功能请切换宠物主账号')
+    return
+  }
+  router.push(normalized)
 }
 
 function handleQuickBookService(service: PublicService): void {
   if (service.itemType === 'PACKAGE') {
+    if (!guardOwnerBookingEntry()) return
     bookingStore.setInitialSelection({ packageServiceId: service.id })
     router.push('/booking')
     return
@@ -162,6 +201,7 @@ function handleQuickBookService(service: PublicService): void {
 }
 
 function handleQuickBookGroomer(groomer: PublicGroomer): void {
+  if (!guardOwnerBookingEntry()) return
   bookingStore.setInitialSelection({ groomerId: groomer.groomerId })
   router.push('/booking')
 }
@@ -452,7 +492,7 @@ onMounted(() => {
               <button
                 type="button"
                 class="px-5 py-2.5 rounded-xl bg-white text-[#1A6E64] font-semibold text-sm border-0 cursor-pointer inline-flex items-center gap-2"
-                @click="router.push('/booking')"
+                @click="handleGoBooking"
               >
                 <span>立即在线预约</span>
                 <ArrowRight class="w-4 h-4" />
@@ -525,7 +565,7 @@ onMounted(() => {
             :key="action.path"
             type="button"
             class="group text-left bg-white rounded-2xl border border-borderWarm shadow-soft p-4 sm:p-5 hover:border-brand/45 hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between gap-3"
-            @click="router.push(action.path)"
+            @click="handleQuickAction(action.path)"
           >
             <div class="flex items-start justify-between gap-2">
               <div

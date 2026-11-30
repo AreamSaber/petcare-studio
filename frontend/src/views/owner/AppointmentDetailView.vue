@@ -361,7 +361,8 @@ async function fetchRescheduleSlots(): Promise<void> {
     const res = await getAvailableSlotsApi({
       date: rescheduleDate.value,
       petId: detail.value.petId,
-      durationMinutes: detail.value.totalDurationMinutes
+      durationMinutes: detail.value.totalDurationMinutes,
+      excludeAppointmentId: detail.value.id
     })
     if (seq !== rescheduleSlotsSeq) return
     rescheduleSlotsData.value = res
@@ -636,6 +637,22 @@ onBeforeUnmount(() => {
               >
                 {{ getEnumLabel(PAY_STATUS_LABELS, detail.payStatus) }}
               </n-tag>
+
+              <n-tag
+                v-if="detail.cancelRequestStatus === 'PENDING' || detail.cancelRequestStatus === 'REJECTED'"
+                size="medium"
+                round
+                :bordered="false"
+                :type="getEnumTagType(CANCEL_REQUEST_STATUS_TAG_TYPES, detail.cancelRequestStatus)"
+              >
+                {{
+                  detail.status === 'IN_SERVICE'
+                    ? detail.cancelRequestStatus === 'PENDING'
+                      ? '初检中止待审'
+                      : '初检中止已驳回'
+                    : getEnumLabel(CANCEL_REQUEST_STATUS_LABELS, detail.cancelRequestStatus)
+                }}
+              </n-tag>
             </div>
 
             <div class="flex flex-wrap items-center gap-2 text-sm text-[#4B5563]">
@@ -730,14 +747,17 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <!-- 2. CONFIRMED Verify Code & Self Reschedule / Cancel Card -->
+      <!-- 2. CONFIRMED Verify Code & Self Reschedule / Cancel Card (Owner Only) -->
       <section
-        v-if="detail.status === 'CONFIRMED'"
+        v-if="isOwner && detail.status === 'CONFIRMED'"
         class="bg-white rounded-2xl border border-borderWarm shadow-soft overflow-hidden"
       >
         <div class="p-5 sm:p-6 bg-gradient-to-r from-brand-surface/75 via-brand-surface/25 to-white flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <!-- Verify Code Box -->
-          <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+          <!-- Verify Code Box (strictly Owner + CONFIRMED + verifyCode) -->
+          <div
+            v-if="isOwner && detail.status === 'CONFIRMED' && detail.verifyCode"
+            class="flex flex-col sm:flex-row sm:items-center gap-4"
+          >
             <div class="w-12 h-12 rounded-2xl bg-brand text-white flex items-center justify-center shrink-0 shadow-sm">
               <KeyRound class="w-6 h-6" />
             </div>
@@ -747,10 +767,9 @@ onBeforeUnmount(() => {
                 <span
                   class="text-3xl font-extrabold text-[#1F2937] tabular-nums tracking-[0.22em] bg-white px-4 py-1.5 rounded-xl border border-brand/30 shadow-sm"
                 >
-                  {{ detail.verifyCode || '------' }}
+                  {{ detail.verifyCode }}
                 </span>
                 <n-button
-                  v-if="detail.verifyCode"
                   size="small"
                   secondary
                   type="primary"
@@ -769,7 +788,7 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- Owner Self-Service Controls -->
-          <div v-if="isOwner" class="flex flex-col items-start lg:items-end gap-2.5 shrink-0">
+          <div class="flex flex-col items-start lg:items-end gap-2.5 shrink-0">
             <div class="flex flex-wrap items-center gap-2.5">
               <!-- Self Reschedule -->
               <n-button
@@ -816,44 +835,62 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
+      </section>
 
-        <!-- Cancel Request Status Banner -->
-        <div
-          v-if="detail.cancelRequestStatus && detail.cancelRequestStatus !== 'NONE'"
-          class="px-5 py-3.5 border-t flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm"
-          :class="
-            detail.cancelRequestStatus === 'PENDING'
-              ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
-              : detail.cancelRequestStatus === 'REJECTED'
-                ? 'bg-[#FEF1EE] border-[#F8C8BC] text-[#9A3412]'
-                : 'bg-brand-surface/50 border-brand/25 text-brand'
-          "
-        >
-          <div class="flex items-center gap-2">
-            <n-tag
-              size="small"
-              round
-              :bordered="false"
-              :type="getEnumTagType(CANCEL_REQUEST_STATUS_TAG_TYPES, detail.cancelRequestStatus)"
-            >
-              {{ getEnumLabel(CANCEL_REQUEST_STATUS_LABELS, detail.cancelRequestStatus) }}
-            </n-tag>
-            <span class="font-medium">
-              <template v-if="detail.cancelRequestStatus === 'PENDING'">
-                您的人工退单申请正在等待门店管理员审批，请保持关注站内消息。
-              </template>
-              <template v-else-if="detail.cancelRequestStatus === 'REJECTED'">
-                门店已驳回您的退单申请，订单继续有效。
+      <!-- 2.5 Standalone Cancel / Pre-Check Abort Approval Status Banner (Visible across CONFIRMED / IN_SERVICE / CANCELLED) -->
+      <section
+        v-if="detail.cancelRequestStatus && detail.cancelRequestStatus !== 'NONE'"
+        class="rounded-2xl border px-5 py-4 shadow-soft flex flex-wrap items-center justify-between gap-2.5 text-xs sm:text-sm"
+        :class="
+          detail.cancelRequestStatus === 'PENDING'
+            ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
+            : detail.cancelRequestStatus === 'REJECTED'
+              ? 'bg-[#FEF1EE] border-[#F8C8BC] text-[#9A3412]'
+              : 'bg-brand-surface/50 border-brand/25 text-brand'
+        "
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <n-tag
+            size="small"
+            round
+            :bordered="false"
+            :type="getEnumTagType(CANCEL_REQUEST_STATUS_TAG_TYPES, detail.cancelRequestStatus)"
+          >
+            {{
+              detail.status === 'IN_SERVICE'
+                ? detail.cancelRequestStatus === 'PENDING'
+                  ? '初检中止待审'
+                  : detail.cancelRequestStatus === 'REJECTED'
+                    ? '初检中止已驳回'
+                    : '初检中止已通过'
+                : getEnumLabel(CANCEL_REQUEST_STATUS_LABELS, detail.cancelRequestStatus)
+            }}
+          </n-tag>
+          <span class="font-medium">
+            <template v-if="detail.cancelRequestStatus === 'PENDING'">
+              <template v-if="detail.status === 'IN_SERVICE'">
+                洗护师健康初检评估暂不适宜洗护，已提交中止服务与退款申请，正在等待门店管理员审批。
               </template>
               <template v-else>
-                人工退单申请已审批通过。
+                临期人工退单申请正在等待门店管理员审批，请保持关注站内消息。
               </template>
-            </span>
-          </div>
-          <span v-if="detail.cancelReason" class="text-xs opacity-90">
-            说明：{{ detail.cancelReason }}
+            </template>
+            <template v-else-if="detail.cancelRequestStatus === 'REJECTED'">
+              <template v-if="detail.status === 'IN_SERVICE'">
+                门店管理员已驳回初检中止申请，洗护师将重新核验爱宠状态并修订初检单。
+              </template>
+              <template v-else>
+                门店已驳回退单申请，当前预约订单继续有效。
+              </template>
+            </template>
+            <template v-else>
+              退单/中止申请已审批通过，订单已取消并完成全额退款处理。
+            </template>
           </span>
         </div>
+        <span v-if="detail.cancelReason" class="text-xs opacity-90">
+          说明：{{ detail.cancelReason }}
+        </span>
       </section>
 
       <!-- Main 12-Col Detail Body -->

@@ -49,6 +49,24 @@ function isContinuationSlot(slot: TimeSlot): boolean {
   return startMin > selectedStartMinutes.value && startMin < spanEndMin
 }
 
+const SLOT_REASON_LABELS: Record<string, string> = {
+  PET_CONFLICT: '爱宠时段冲突'
+}
+
+const SLOT_REASON_TOOLTIPS: Record<string, string> = {
+  PET_CONFLICT: '该爱宠在此时段已有其他有效预约，请错峰选择其他时段'
+}
+
+function getSlotReasonLabel(reason: string | null | undefined): string {
+  if (!reason) return '不可约'
+  return SLOT_REASON_LABELS[reason] ?? reason
+}
+
+function getSlotReasonTooltip(reason: string | null | undefined): string {
+  if (!reason) return '该时段不可预约'
+  return SLOT_REASON_TOOLTIPS[reason] ?? SLOT_REASON_LABELS[reason] ?? reason
+}
+
 function handleSelect(slot: TimeSlot): void {
   if (!slot.available) return
   emit('update:modelValue', slot.startTime)
@@ -122,7 +140,7 @@ function handleSelect(slot: TimeSlot): void {
                   连续占用
                 </span>
                 <span v-else class="text-[11px] truncate max-w-[74px]">
-                  {{ slot.reason || '不可约' }}
+                  {{ getSlotReasonLabel(slot.reason) }}
                 </span>
               </div>
               <div class="text-[11px] mt-0.5 tabular-nums opacity-80">
@@ -130,7 +148,7 @@ function handleSelect(slot: TimeSlot): void {
               </div>
             </button>
           </template>
-          <span>{{ slot.reason || '该时段不可预约' }}</span>
+          <span>{{ getSlotReasonTooltip(slot.reason) }}</span>
         </n-tooltip>
 
         <!-- Available slot -->

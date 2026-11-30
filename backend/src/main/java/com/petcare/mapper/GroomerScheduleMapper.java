@@ -11,6 +11,8 @@ import java.util.List;
 @Mapper
 public interface GroomerScheduleMapper extends BaseMapper<GroomerSchedule> {
 
+    GroomerSchedule selectByIdForUpdate(@Param("id") Long id);
+
     GroomerSchedule selectByGroomerAndDateForUpdate(@Param("groomerId") Long groomerId,
                                                      @Param("workDate") LocalDate workDate);
 
@@ -18,6 +20,11 @@ public interface GroomerScheduleMapper extends BaseMapper<GroomerSchedule> {
 
     GroomerSchedule selectRawByGroomerAndDate(@Param("groomerId") Long groomerId,
                                               @Param("workDate") LocalDate workDate);
+
+    GroomerSchedule selectRawByGroomerAndDateForUpdate(@Param("groomerId") Long groomerId,
+                                                       @Param("workDate") LocalDate workDate);
+
+    List<GroomerSchedule> selectRawByIdsOrderedForUpdate(@Param("ids") List<Long> ids);
 
     int restoreSchedule(GroomerSchedule schedule);
 }

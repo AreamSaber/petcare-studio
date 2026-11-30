@@ -56,14 +56,19 @@ interface NavItem {
 }
 
 const mainNavItems = computed<NavItem[]>(() => {
+  const showOwnerEntries = !authStore.isLoggedIn || authStore.role === 'OWNER'
   const base: NavItem[] = [
     { label: '首页', path: '/home', icon: Home },
-    { label: '洗护服务', path: '/services', icon: Sparkles, matchPrefix: '/services' },
-    { label: '在线预约', path: '/booking', icon: CalendarClock },
-    { label: '评价广场', path: '/reviews', icon: MessageSquareHeart }
+    { label: '洗护服务', path: '/services', icon: Sparkles, matchPrefix: '/services' }
   ]
 
-  if (!authStore.isLoggedIn || authStore.role === 'OWNER') {
+  if (showOwnerEntries) {
+    base.push({ label: '在线预约', path: '/booking', icon: CalendarClock })
+  }
+
+  base.push({ label: '评价广场', path: '/reviews', icon: MessageSquareHeart })
+
+  if (showOwnerEntries) {
     base.push(
       { label: '我的爱宠', path: '/pets', icon: Heart, matchPrefix: '/pets' },
       { label: '预约订单', path: '/appointments', icon: CalendarCheck, matchPrefix: '/appointments' }
@@ -176,8 +181,8 @@ function handleUserDropdownSelect(key: string): void {
   }
 }
 
-function handleLogout(): void {
-  authStore.logout()
+async function handleLogout(): Promise<void> {
+  await authStore.logout()
   appStore.setMobileMenuOpen(false)
   router.push('/home')
 }
@@ -408,7 +413,13 @@ onBeforeUnmount(() => {
         <div class="flex items-center gap-4">
           <router-link to="/services" class="hover:text-brand transition-colors">洗护服务</router-link>
           <router-link to="/reviews" class="hover:text-brand transition-colors">真实评价</router-link>
-          <router-link to="/booking" class="hover:text-brand transition-colors">在线预约</router-link>
+          <router-link
+            v-if="!authStore.isLoggedIn || authStore.role === 'OWNER'"
+            to="/booking"
+            class="hover:text-brand transition-colors"
+          >
+            在线预约
+          </router-link>
           <span class="text-[#9CA3AF]">© 2026 PetCare Studio</span>
         </div>
       </div>

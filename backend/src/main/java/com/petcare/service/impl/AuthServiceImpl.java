@@ -59,6 +59,7 @@ public class AuthServiceImpl implements AuthService {
         user.setRole(UserRole.OWNER.name());
         user.setStatus(1);
         user.setLoginFailCount(0);
+        user.setTokenVersion(1);
         user.setLastLoginAt(LocalDateTime.now());
         sysUserMapper.insert(user);
 
@@ -85,7 +86,9 @@ public class AuthServiceImpl implements AuthService {
         }
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-            int nextFailCount = (user.getLoginFailCount() == null ? 0 : user.getLoginFailCount()) + 1;
+            boolean lockExpired = user.getLockUntil() != null && !user.getLockUntil().isAfter(now);
+            int baseFailCount = lockExpired ? 0 : (user.getLoginFailCount() == null ? 0 : user.getLoginFailCount());
+            int nextFailCount = baseFailCount + 1;
             LocalDateTime lockUntil = nextFailCount >= MAX_LOGIN_FAIL_COUNT ? now.plusMinutes(LOCK_MINUTES) : null;
             sysUserMapper.update(null, new LambdaUpdateWrapper<SysUser>()
                     .eq(SysUser::getId, user.getId())
@@ -127,6 +130,11 @@ public class AuthServiceImpl implements AuthService {
         }
         if (!Integer.valueOf(1).equals(user.getStatus())) {
             throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
+        }
+        Integer tokenVersion = jwtUtils.extractTokenVersion(claims);
+        int currentVersion = user.getTokenVersion() == null ? 1 : user.getTokenVersion();
+        if (tokenVersion == null || tokenVersion != currentVersion) {
+            throw new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID);
         }
         return issueTokens(user);
     }
@@ -171,12 +179,23 @@ public class AuthServiceImpl implements AuthService {
         }
         sysUserMapper.update(null, new LambdaUpdateWrapper<SysUser>()
                 .eq(SysUser::getId, userId)
-                .set(SysUser::getPasswordHash, passwordEncoder.encode(request.getNewPassword())));
+                .set(SysUser::getPasswordHash, passwordEncoder.encode(request.getNewPassword()))
+                .setSql("token_version = COALESCE(token_version, 1) + 1"));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void logout() {
+        Long userId = SecurityUtils.getCurrentUserId();
+        sysUserMapper.update(null, new LambdaUpdateWrapper<SysUser>()
+                .eq(SysUser::getId, userId)
+                .setSql("token_version = COALESCE(token_version, 1) + 1"));
     }
 
     private AuthTokenVO issueTokens(SysUser user) {
-        String accessToken = jwtUtils.generateAccessToken(user.getId(), user.getUsername(), user.getRole());
-        String refreshToken = jwtUtils.generateRefreshToken(user.getId(), user.getUsername(), user.getRole());
+        int tokenVersion = user.getTokenVersion() == null ? 1 : user.getTokenVersion();
+        String accessToken = jwtUtils.generateAccessToken(user.getId(), user.getUsername(), user.getRole(), tokenVersion);
+        String refreshToken = jwtUtils.generateRefreshToken(user.getId(), user.getUsername(), user.getRole(), tokenVersion);
         return new AuthTokenVO(accessToken, refreshToken, jwtUtils.getAccessExpireSeconds(), buildUserProfile(user));
     }
 

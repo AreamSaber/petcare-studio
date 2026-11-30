@@ -21,4 +21,6 @@ public interface AuthService {
     UserProfileVO updateCurrentProfile(UpdateProfileRequest request);
 
     void changePassword(ChangePasswordRequest request);
+
+    void logout();
 }

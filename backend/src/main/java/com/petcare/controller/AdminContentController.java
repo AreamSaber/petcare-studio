@@ -40,14 +40,14 @@ public class AdminContentController {
     }
 
     @Operation(summary = "新增轮播图或门店公告")
-    @AuditLog(module = "CONTENT", action = "CREATE_BANNER_NOTICE")
+    @AuditLog(module = "CONTENT", action = "新增轮播/公告")
     @PostMapping
     public Result<SysBannerNotice> create(@Valid @RequestBody BannerNoticeRequest request) {
         return Result.ok(reviewAndAdminService.createBannerNotice(request));
     }
 
     @Operation(summary = "更新轮播图或门店公告")
-    @AuditLog(module = "CONTENT", action = "UPDATE_BANNER_NOTICE")
+    @AuditLog(module = "CONTENT", action = "更新轮播/公告")
     @PutMapping("/{id}")
     public Result<SysBannerNotice> update(
             @PathVariable Long id,
@@ -56,7 +56,7 @@ public class AdminContentController {
     }
 
     @Operation(summary = "删除轮播图或门店公告")
-    @AuditLog(module = "CONTENT", action = "DELETE_BANNER_NOTICE")
+    @AuditLog(module = "CONTENT", action = "删除轮播/公告")
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         reviewAndAdminService.deleteBannerNotice(id);

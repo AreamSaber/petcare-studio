@@ -41,7 +41,7 @@ public class AdminUserController {
     }
 
     @Operation(summary = "启用或禁用用户账号（禁止禁用当前管理员自身）")
-    @AuditLog(module = "USER", action = "UPDATE_USER_STATUS")
+    @AuditLog(module = "USER", action = "更新用户状态")
     @PutMapping("/{id}/status")
     public Result<AdminUserVO> updateUserStatus(
             @PathVariable Long id,
@@ -50,7 +50,7 @@ public class AdminUserController {
     }
 
     @Operation(summary = "管理员重置用户登录密码")
-    @AuditLog(module = "USER", action = "RESET_USER_PASSWORD")
+    @AuditLog(module = "USER", action = "重置用户密码")
     @PutMapping("/{id}/reset-password")
     public Result<Void> resetUserPassword(
             @PathVariable Long id,

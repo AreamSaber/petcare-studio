@@ -17,6 +17,7 @@ import {
   Store
 } from 'lucide-vue-next'
 import { getPublicServiceDetailApi } from '@/api/public'
+import { useAuthStore } from '@/stores/auth'
 import { useBookingStore } from '@/stores/booking'
 import {
   APPLICABLE_SPECIES_LABELS,
@@ -36,6 +37,7 @@ import type { PublicReview, PublicService, ServicePricing } from '@/types/models
 const route = useRoute()
 const router = useRouter()
 const message = useMessage()
+const authStore = useAuthStore()
 const bookingStore = useBookingStore()
 
 const loading = ref(true)
@@ -102,6 +104,10 @@ function formatDurationRange(minDur: number | null, maxDur: number | null): stri
 
 function handleBookNow(): void {
   if (!service.value) return
+  if (authStore.isLoggedIn && !authStore.isOwner) {
+    message.info('当前为洗护师/管理员账号，如需体验预约请切换宠物主账号')
+    return
+  }
   if (service.value.itemType === 'PACKAGE') {
     bookingStore.setInitialSelection({ packageServiceId: service.value.id })
   } else {

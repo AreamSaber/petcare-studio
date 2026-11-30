@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import type { SelectOption } from 'naive-ui'
+import { useMessage, type SelectOption } from 'naive-ui'
 import {
   CalendarClock,
   Camera,
@@ -13,10 +13,13 @@ import {
   Store
 } from 'lucide-vue-next'
 import { listPublicGroomersApi, listPublicReviewsApi } from '@/api/public'
+import { useAuthStore } from '@/stores/auth'
 import { useBookingStore } from '@/stores/booking'
 import type { PublicGroomer, PublicReview } from '@/types/models'
 
 const router = useRouter()
+const message = useMessage()
+const authStore = useAuthStore()
 const bookingStore = useBookingStore()
 
 const loading = ref(true)
@@ -113,7 +116,21 @@ function handlePageChange(nextPage: number): void {
   }
 }
 
+function guardOwnerBookingEntry(): boolean {
+  if (authStore.isLoggedIn && !authStore.isOwner) {
+    message.info('当前为洗护师/管理员账号，如需体验预约请切换宠物主账号')
+    return false
+  }
+  return true
+}
+
+function handleGoBooking(): void {
+  if (!guardOwnerBookingEntry()) return
+  router.push('/booking')
+}
+
 function handleBookGroomer(groomerId: number): void {
+  if (!guardOwnerBookingEntry()) return
   bookingStore.setInitialSelection({ groomerId })
   router.push('/booking')
 }
@@ -145,7 +162,7 @@ onMounted(() => {
       </div>
 
       <div class="shrink-0">
-        <n-button type="primary" @click="router.push('/booking')">
+        <n-button type="primary" @click="handleGoBooking">
           <template #icon>
             <CalendarClock class="w-4 h-4" />
           </template>

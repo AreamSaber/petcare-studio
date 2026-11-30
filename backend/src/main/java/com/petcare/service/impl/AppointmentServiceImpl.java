@@ -30,6 +30,7 @@ import com.petcare.dto.appointment.AppointmentDtos.AvailableSlotsVO;
 import com.petcare.dto.appointment.AppointmentDtos.CancelAuditRequest;
 import com.petcare.dto.appointment.AppointmentDtos.CancelRequest;
 import com.petcare.dto.appointment.AppointmentDtos.CreateAppointmentRequest;
+import com.petcare.dto.appointment.AppointmentDtos.ForceCancelRequest;
 import com.petcare.dto.appointment.AppointmentDtos.GroomerSlotsVO;
 import com.petcare.dto.appointment.AppointmentDtos.QuoteItemVO;
 import com.petcare.dto.appointment.AppointmentDtos.QuoteRequest;
@@ -46,6 +47,7 @@ import com.petcare.entity.GroomerSchedule;
 import com.petcare.entity.GroomingCheckup;
 import com.petcare.entity.Pet;
 import com.petcare.entity.PetAlertTag;
+import com.petcare.entity.ServiceCategory;
 import com.petcare.entity.ServiceItem;
 import com.petcare.entity.ServicePricing;
 import com.petcare.entity.SysUser;
@@ -58,13 +60,14 @@ import com.petcare.mapper.GroomerScheduleMapper;
 import com.petcare.mapper.GroomingCheckupMapper;
 import com.petcare.mapper.PetAlertTagMapper;
 import com.petcare.mapper.PetMapper;
+import com.petcare.mapper.ServiceCategoryMapper;
 import com.petcare.mapper.ServiceItemMapper;
 import com.petcare.mapper.ServicePricingMapper;
 import com.petcare.mapper.SysUserMapper;
 import com.petcare.security.LoginUser;
 import com.petcare.service.AppointmentService;
 import com.petcare.service.NotificationService;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -89,7 +92,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
-@RequiredArgsConstructor
 public class AppointmentServiceImpl implements AppointmentService {
 
     private static final int MAX_BOOKING_ADVANCE_DAYS = 14;
@@ -111,8 +113,58 @@ public class AppointmentServiceImpl implements AppointmentService {
     private final PetAlertTagMapper petAlertTagMapper;
     private final ServiceItemMapper serviceItemMapper;
     private final ServicePricingMapper servicePricingMapper;
+    private final ServiceCategoryMapper serviceCategoryMapper;
     private final SysUserMapper sysUserMapper;
     private final NotificationService notificationService;
+
+    @Autowired
+    public AppointmentServiceImpl(AppointmentMapper appointmentMapper,
+                                  AppointmentItemMapper appointmentItemMapper,
+                                  AppointmentStageLogMapper appointmentStageLogMapper,
+                                  AppointmentReviewMapper appointmentReviewMapper,
+                                  GroomingCheckupMapper groomingCheckupMapper,
+                                  GroomerScheduleMapper groomerScheduleMapper,
+                                  GroomerProfileMapper groomerProfileMapper,
+                                  PetMapper petMapper,
+                                  PetAlertTagMapper petAlertTagMapper,
+                                  ServiceItemMapper serviceItemMapper,
+                                  ServicePricingMapper servicePricingMapper,
+                                  ServiceCategoryMapper serviceCategoryMapper,
+                                  SysUserMapper sysUserMapper,
+                                  NotificationService notificationService) {
+        this.appointmentMapper = appointmentMapper;
+        this.appointmentItemMapper = appointmentItemMapper;
+        this.appointmentStageLogMapper = appointmentStageLogMapper;
+        this.appointmentReviewMapper = appointmentReviewMapper;
+        this.groomingCheckupMapper = groomingCheckupMapper;
+        this.groomerScheduleMapper = groomerScheduleMapper;
+        this.groomerProfileMapper = groomerProfileMapper;
+        this.petMapper = petMapper;
+        this.petAlertTagMapper = petAlertTagMapper;
+        this.serviceItemMapper = serviceItemMapper;
+        this.servicePricingMapper = servicePricingMapper;
+        this.serviceCategoryMapper = serviceCategoryMapper;
+        this.sysUserMapper = sysUserMapper;
+        this.notificationService = notificationService;
+    }
+
+    public AppointmentServiceImpl(AppointmentMapper appointmentMapper,
+                                  AppointmentItemMapper appointmentItemMapper,
+                                  AppointmentStageLogMapper appointmentStageLogMapper,
+                                  AppointmentReviewMapper appointmentReviewMapper,
+                                  GroomingCheckupMapper groomingCheckupMapper,
+                                  GroomerScheduleMapper groomerScheduleMapper,
+                                  GroomerProfileMapper groomerProfileMapper,
+                                  PetMapper petMapper,
+                                  PetAlertTagMapper petAlertTagMapper,
+                                  ServiceItemMapper serviceItemMapper,
+                                  ServicePricingMapper servicePricingMapper,
+                                  SysUserMapper sysUserMapper,
+                                  NotificationService notificationService) {
+        this(appointmentMapper, appointmentItemMapper, appointmentStageLogMapper, appointmentReviewMapper,
+                groomingCheckupMapper, groomerScheduleMapper, groomerProfileMapper, petMapper,
+                petAlertTagMapper, serviceItemMapper, servicePricingMapper, null, sysUserMapper, notificationService);
+    }
 
     @Override
     public QuoteVO quote(QuoteRequest request) {
@@ -149,6 +201,31 @@ public class AppointmentServiceImpl implements AppointmentService {
                     throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "所选加项服务已下架或不支持该宠物物种");
                 }
                 orderedServices.add(addon);
+            }
+        }
+
+        // 校验服务所属分类是否存在且处于启用状态（status == 1）
+        if (serviceCategoryMapper != null) {
+            Set<Long> categoryIds = new LinkedHashSet<>();
+            for (ServiceItem service : orderedServices) {
+                if (service.getCategoryId() == null) {
+                    throw new BusinessException(
+                            ErrorCode.SERVICE_UNAVAILABLE,
+                            "服务「" + service.getName() + "」所属分类不存在或已停用"
+                    );
+                }
+                categoryIds.add(service.getCategoryId());
+            }
+            Map<Long, ServiceCategory> categoryMap = serviceCategoryMapper.selectBatchIds(categoryIds).stream()
+                    .collect(Collectors.toMap(ServiceCategory::getId, Function.identity(), (a, b) -> a));
+            for (ServiceItem service : orderedServices) {
+                ServiceCategory category = categoryMap.get(service.getCategoryId());
+                if (category == null || !Integer.valueOf(1).equals(category.getStatus())) {
+                    throw new BusinessException(
+                            ErrorCode.SERVICE_UNAVAILABLE,
+                            "服务「" + service.getName() + "」所属分类已停用或不可用"
+                    );
+                }
             }
         }
 
@@ -210,7 +287,7 @@ public class AppointmentServiceImpl implements AppointmentService {
     }
 
     @Override
-    public AvailableSlotsVO getAvailableSlots(LocalDate date, Long petId, Integer durationMinutes) {
+    public AvailableSlotsVO getAvailableSlots(LocalDate date, Long petId, Integer durationMinutes, Long excludeAppointmentId) {
         LocalDate today = LocalDate.now();
         LocalDateTime now = LocalDateTime.now();
         if (date == null || date.isBefore(today) || date.isAfter(today.plusDays(MAX_BOOKING_ADVANCE_DAYS))) {
@@ -222,6 +299,16 @@ public class AppointmentServiceImpl implements AppointmentService {
 
         Pet pet = requirePet(petId);
         SecurityUtils.assertOwnerOrAdmin(pet.getOwnerId());
+
+        Long effectiveExcludeId = null;
+        if (excludeAppointmentId != null) {
+            Appointment excludedAppt = appointmentMapper.selectById(excludeAppointmentId);
+            if (excludedAppt != null
+                    && (SecurityUtils.isAdmin()
+                    || Objects.equals(excludedAppt.getOwnerId(), SecurityUtils.getCurrentUserId()))) {
+                effectiveExcludeId = excludedAppt.getId();
+            }
+        }
 
         int requiredSlots = calculateRequiredSlots(durationMinutes);
         int occupiedMinutes = requiredSlots * SLOT_STEP_MINUTES;
@@ -253,6 +340,14 @@ public class AppointmentServiceImpl implements AppointmentService {
                 .filter(u -> Integer.valueOf(1).equals(u.getStatus()))
                 .collect(Collectors.toMap(SysUser::getId, Function.identity()));
 
+        final Long excludeId = effectiveExcludeId;
+        List<Appointment> rawPetActiveOrders = appointmentMapper.selectActiveByPetAndDate(petId, date);
+        List<Appointment> petActiveOrders = rawPetActiveOrders == null
+                ? Collections.emptyList()
+                : rawPetActiveOrders.stream()
+                .filter(a -> excludeId == null || !excludeId.equals(a.getId()))
+                .toList();
+
         boolean isToday = date.equals(today);
         LocalDateTime earliestTodayStart = now.plusMinutes(MIN_TODAY_LEAD_MINUTES);
         List<GroomerSlotsVO> groomerSlotsList = new ArrayList<>();
@@ -267,7 +362,12 @@ public class AppointmentServiceImpl implements AppointmentService {
                 continue;
             }
 
-            List<Appointment> activeOrders = appointmentMapper.selectActiveByGroomerAndDate(groomer.getId(), date);
+            List<Appointment> rawActiveOrders = appointmentMapper.selectActiveByGroomerAndDate(groomer.getId(), date);
+            List<Appointment> activeOrders = rawActiveOrders == null
+                    ? Collections.emptyList()
+                    : rawActiveOrders.stream()
+                    .filter(a -> excludeId == null || !excludeId.equals(a.getId()))
+                    .toList();
             int remainingOrders = Math.max(0, schedule.getMaxOrders() - activeOrders.size());
             boolean reachedMaxOrders = activeOrders.size() >= schedule.getMaxOrders();
 
@@ -297,6 +397,9 @@ public class AppointmentServiceImpl implements AppointmentService {
                 } else if (hasOverlap(activeOrders, slotStart, slotEnd)) {
                     available = false;
                     reason = "时段已预约";
+                } else if (hasOverlap(petActiveOrders, slotStart, slotEnd)) {
+                    available = false;
+                    reason = "PET_CONFLICT";
                 } else {
                     available = true;
                     reason = null;
@@ -454,7 +557,7 @@ public class AppointmentServiceImpl implements AppointmentService {
                 appt.getServiceStage(),
                 SecurityUtils.getCurrentUserId(),
                 SecurityUtils.getCurrentRole(),
-                "模拟在线支付成功，生成核销码 " + verifyCode
+                "模拟在线支付成功，已签发到店核销码"
         );
 
         Pet pet = petMapper.selectById(appt.getPetId());
@@ -660,7 +763,8 @@ public class AppointmentServiceImpl implements AppointmentService {
                     .eq(Appointment::getStatus, AppointmentStatus.PENDING_PAY.name())
                     .set(Appointment::getStatus, AppointmentStatus.CANCELLED.name())
                     .set(Appointment::getCancelledAt, now)
-                    .set(Appointment::getCancelReason, truncate(finalReason, 255)));
+                    .set(Appointment::getCancelReason, truncate(finalReason, 255))
+                    .setSql("cancel_request_status = CASE WHEN cancel_request_status = 'PENDING' THEN 'NONE' ELSE cancel_request_status END"));
             if (updated == 0) {
                 throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
             }
@@ -698,7 +802,8 @@ public class AppointmentServiceImpl implements AppointmentService {
                     .set(Appointment::getStatus, AppointmentStatus.CANCELLED.name())
                     .set(Appointment::getPayStatus, newPayStatus)
                     .set(Appointment::getCancelledAt, now)
-                    .set(Appointment::getCancelReason, truncate(finalReason, 255)));
+                    .set(Appointment::getCancelReason, truncate(finalReason, 255))
+                    .setSql("cancel_request_status = CASE WHEN cancel_request_status = 'PENDING' THEN 'NONE' ELSE cancel_request_status END"));
             if (updated == 0) {
                 throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
             }
@@ -764,10 +869,15 @@ public class AppointmentServiceImpl implements AppointmentService {
         String reason = request != null ? trimToNull(request.reason()) : null;
         String finalReason = reason != null ? reason : "临期申请人工退单";
 
-        appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+        int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
                 .eq(Appointment::getId, id)
+                .eq(Appointment::getStatus, AppointmentStatus.CONFIRMED.name())
+                .ne(Appointment::getCancelRequestStatus, CancelRequestStatus.PENDING.name())
                 .set(Appointment::getCancelRequestStatus, CancelRequestStatus.PENDING.name())
                 .set(Appointment::getCancelReason, truncate(finalReason, 255)));
+        if (updated != 1) {
+            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+        }
 
         writeStageLog(
                 id,
@@ -918,11 +1028,29 @@ public class AppointmentServiceImpl implements AppointmentService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public AppointmentDetailVO auditCancelRequest(Long id, CancelAuditRequest request) {
         Appointment appt = requireAppointment(id);
+        String currentStatus = appt.getStatus();
+        boolean isConfirmed = AppointmentStatus.CONFIRMED.name().equals(currentStatus);
+        boolean isInService = AppointmentStatus.IN_SERVICE.name().equals(currentStatus);
+
         if (!CancelRequestStatus.PENDING.name().equals(appt.getCancelRequestStatus())
-                || AppointmentStatus.CANCELLED.name().equals(appt.getStatus())
-                || AppointmentStatus.COMPLETED.name().equals(appt.getStatus())
-                || AppointmentStatus.NO_SHOW.name().equals(appt.getStatus())) {
+                || (!isConfirmed && !isInService)) {
             throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "该订单当前无待审批的退单或中止申请");
+        }
+
+        if (isInService) {
+            if (!ServiceStage.PRE_CHECK.name().equals(appt.getServiceStage())) {
+                throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION,
+                        "订单已离开健康初检阶段，不允许通过中止退单审批取消");
+            }
+            GroomingCheckup checkup = groomingCheckupMapper.selectOne(
+                    new LambdaQueryWrapper<GroomingCheckup>()
+                            .eq(GroomingCheckup::getAppointmentId, id)
+                            .last("LIMIT 1")
+            );
+            if (checkup == null || !Integer.valueOf(0).equals(checkup.getSuitableForGrooming())) {
+                throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION,
+                        "仅存在判定不适宜洗护的初检记录时，才允许审批服务中订单的中止申请");
+            }
         }
 
         String note = trimToNull(request.note());
@@ -936,20 +1064,29 @@ public class AppointmentServiceImpl implements AppointmentService {
                     : PayStatus.UNPAID.name();
             String mergedReason = mergeCancelReason(appt.getCancelReason(), note);
 
-            appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+            LambdaUpdateWrapper<Appointment> approveWrapper = new LambdaUpdateWrapper<Appointment>()
                     .eq(Appointment::getId, id)
+                    .eq(Appointment::getStatus, currentStatus)
+                    .eq(Appointment::getCancelRequestStatus, CancelRequestStatus.PENDING.name())
                     .set(Appointment::getStatus, AppointmentStatus.CANCELLED.name())
                     .set(Appointment::getCancelRequestStatus, CancelRequestStatus.APPROVED.name())
                     .set(Appointment::getPayStatus, newPayStatus)
                     .set(Appointment::getCancelledAt, now)
-                    .set(Appointment::getCancelReason, mergedReason));
+                    .set(Appointment::getCancelReason, mergedReason);
+            if (isInService) {
+                approveWrapper.eq(Appointment::getServiceStage, ServiceStage.PRE_CHECK.name());
+            }
+            int updated = appointmentMapper.update(null, approveWrapper);
+            if (updated != 1) {
+                throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+            }
 
             String logNote = "管理员审批通过退单/中止申请"
                     + (PayStatus.REFUNDED.name().equals(newPayStatus) ? "并完成模拟退款" : "")
                     + (note != null ? "：" + note : "");
             writeStageLog(
                     id,
-                    appt.getStatus(),
+                    currentStatus,
                     AppointmentStatus.CANCELLED.name(),
                     appt.getServiceStage(),
                     appt.getServiceStage(),
@@ -961,10 +1098,10 @@ public class AppointmentServiceImpl implements AppointmentService {
             notificationService.send(
                     appt.getOwnerId(),
                     NotificationCategory.APPOINTMENT,
-                    "退单申请已通过：" + petName,
-                    "您的预约单（" + appt.getOrderNo() + "）退单/中止申请已审批通过"
+                    truncate("退单申请已通过：" + petName, 120),
+                    truncate("您的预约单（" + appt.getOrderNo() + "）退单/中止申请已审批通过"
                             + (PayStatus.REFUNDED.name().equals(newPayStatus) ? "，实付金额已自动退回。" : "。")
-                            + (note != null ? "备注：" + note : ""),
+                            + (note != null ? "备注：" + note : ""), 500),
                     "APPOINTMENT",
                     id,
                     null
@@ -975,36 +1112,173 @@ public class AppointmentServiceImpl implements AppointmentService {
                 notificationService.send(
                         groomer.getUserId(),
                         NotificationCategory.APPOINTMENT,
-                        "订单退单/中止已审批：" + petName,
-                        "预约单（" + appt.getOrderNo() + "）退单/中止申请已由门店审批通过，订单已取消。",
+                        truncate("订单退单/中止已审批：" + petName, 120),
+                        truncate("预约单（" + appt.getOrderNo() + "）退单/中止申请已由门店审批通过，订单已取消。", 500),
                         "APPOINTMENT",
                         id,
                         null
                 );
             }
         } else {
-            appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+            LambdaUpdateWrapper<Appointment> rejectWrapper = new LambdaUpdateWrapper<Appointment>()
                     .eq(Appointment::getId, id)
-                    .set(Appointment::getCancelRequestStatus, CancelRequestStatus.REJECTED.name()));
+                    .eq(Appointment::getStatus, currentStatus)
+                    .eq(Appointment::getCancelRequestStatus, CancelRequestStatus.PENDING.name())
+                    .set(Appointment::getCancelRequestStatus, CancelRequestStatus.REJECTED.name());
+            if (isInService) {
+                rejectWrapper.eq(Appointment::getServiceStage, ServiceStage.PRE_CHECK.name());
+            }
+            int updated = appointmentMapper.update(null, rejectWrapper);
+            if (updated != 1) {
+                throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+            }
 
-            String logNote = "管理员驳回退单/中止申请" + (note != null ? "：" + note : "");
-            writeStageLog(
-                    id,
-                    appt.getStatus(),
-                    appt.getStatus(),
-                    appt.getServiceStage(),
-                    appt.getServiceStage(),
-                    SecurityUtils.getCurrentUserId(),
-                    SecurityUtils.getCurrentRole(),
-                    truncate(logNote, 255)
-            );
+            if (isInService) {
+                String logNote = "管理员已驳回初检中止申请，退回洗护师重新核验并修订初检单"
+                        + (note != null ? "：" + note : "");
+                writeStageLog(
+                        id,
+                        currentStatus,
+                        currentStatus,
+                        appt.getServiceStage(),
+                        appt.getServiceStage(),
+                        SecurityUtils.getCurrentUserId(),
+                        SecurityUtils.getCurrentRole(),
+                        truncate(logNote, 255)
+                );
 
+                notificationService.send(
+                        appt.getOwnerId(),
+                        NotificationCategory.APPOINTMENT,
+                        truncate("初检中止申请已退回复核：" + petName, 120),
+                        truncate("您的预约单（" + appt.getOrderNo() + "）初检中止申请已被门店驳回，已通知洗护师重新核验并修订初检单"
+                                + (note != null ? "，备注：" + note : "。"), 500),
+                        "APPOINTMENT",
+                        id,
+                        null
+                );
+
+                GroomerProfile groomer = groomerProfileMapper.selectById(appt.getGroomerId());
+                if (groomer != null) {
+                    notificationService.send(
+                            groomer.getUserId(),
+                            NotificationCategory.APPOINTMENT,
+                            truncate("初检中止申请被驳回，请修订初检单：" + petName, 120),
+                            truncate("预约单（" + appt.getOrderNo() + "）的初检中止申请已被管理员驳回，请重新核验宠物状态并在工作台修订提交初检单"
+                                    + (note != null ? "，审批备注：" + note : "。"), 500),
+                            "APPOINTMENT",
+                            id,
+                            null
+                    );
+                }
+            } else {
+                String logNote = "管理员驳回退单/中止申请" + (note != null ? "：" + note : "");
+                writeStageLog(
+                        id,
+                        currentStatus,
+                        currentStatus,
+                        appt.getServiceStage(),
+                        appt.getServiceStage(),
+                        SecurityUtils.getCurrentUserId(),
+                        SecurityUtils.getCurrentRole(),
+                        truncate(logNote, 255)
+                );
+
+                notificationService.send(
+                        appt.getOwnerId(),
+                        NotificationCategory.APPOINTMENT,
+                        truncate("退单申请未通过：" + petName, 120),
+                        truncate("您的预约单（" + appt.getOrderNo() + "）退单申请已被门店驳回"
+                                + (note != null ? "，原因：" + note : "，如有疑问请联系门店客服。"), 500),
+                        "APPOINTMENT",
+                        id,
+                        null
+                );
+            }
+        }
+
+        return buildAppointmentDetail(requireAppointment(id));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public AppointmentDetailVO forceCancelByAdmin(Long id, ForceCancelRequest request) {
+        Appointment initialAppt = requireAppointment(id);
+        if (initialAppt.getScheduleId() != null) {
+            groomerScheduleMapper.selectByIdsOrderedForUpdate(List.of(initialAppt.getScheduleId()));
+        }
+
+        Appointment appt = requireAppointment(id);
+        String currentStatus = appt.getStatus();
+        boolean cancellable = AppointmentStatus.PENDING_PAY.name().equals(currentStatus)
+                || AppointmentStatus.CONFIRMED.name().equals(currentStatus)
+                || AppointmentStatus.IN_SERVICE.name().equals(currentStatus);
+        if (!cancellable) {
+            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION,
+                    "仅待支付、已确认或服务中的预约订单支持强制取消");
+        }
+
+        String trimmedReason = request.reason().trim();
+        String finalCancelReason = truncate("[管理员强制取消] " + trimmedReason, 255);
+        LocalDateTime now = LocalDateTime.now();
+        String newPayStatus = PayStatus.PAID.name().equals(appt.getPayStatus())
+                ? PayStatus.REFUNDED.name()
+                : appt.getPayStatus();
+        String newCancelRequestStatus = CancelRequestStatus.PENDING.name().equals(appt.getCancelRequestStatus())
+                ? CancelRequestStatus.APPROVED.name()
+                : (StringUtils.hasText(appt.getCancelRequestStatus())
+                ? appt.getCancelRequestStatus()
+                : CancelRequestStatus.NONE.name());
+
+        int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+                .eq(Appointment::getId, id)
+                .eq(Appointment::getStatus, currentStatus)
+                .set(Appointment::getStatus, AppointmentStatus.CANCELLED.name())
+                .set(Appointment::getPayStatus, newPayStatus)
+                .set(Appointment::getCancelRequestStatus, newCancelRequestStatus)
+                .set(Appointment::getCancelReason, finalCancelReason)
+                .set(Appointment::getCancelledAt, now));
+        if (updated != 1) {
+            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+        }
+
+        String logNote = "管理员强制取消预约"
+                + (PayStatus.REFUNDED.name().equals(newPayStatus) ? "并完成模拟退款" : "")
+                + "：" + trimmedReason;
+        writeStageLog(
+                id,
+                currentStatus,
+                AppointmentStatus.CANCELLED.name(),
+                appt.getServiceStage(),
+                appt.getServiceStage(),
+                SecurityUtils.getCurrentUserId(),
+                SecurityUtils.getCurrentRole(),
+                truncate(logNote, 255)
+        );
+
+        Pet pet = petMapper.selectById(appt.getPetId());
+        String petName = pet != null ? pet.getName() : "爱宠";
+        String timeDesc = formatDateTimeSlot(appt.getAppointmentDate(), appt.getStartTime(), appt.getEndTime());
+
+        notificationService.send(
+                appt.getOwnerId(),
+                NotificationCategory.APPOINTMENT,
+                truncate("预约已被门店取消：" + petName, 120),
+                truncate("您的预约单（" + appt.getOrderNo() + "，" + timeDesc + "）已由门店管理员强制取消"
+                        + (PayStatus.REFUNDED.name().equals(newPayStatus) ? "，实付金额已原路退回" : "")
+                        + "。原因：" + trimmedReason, 500),
+                "APPOINTMENT",
+                id,
+                null
+        );
+
+        GroomerProfile groomer = groomerProfileMapper.selectById(appt.getGroomerId());
+        if (groomer != null) {
             notificationService.send(
-                    appt.getOwnerId(),
+                    groomer.getUserId(),
                     NotificationCategory.APPOINTMENT,
-                    "退单申请未通过：" + petName,
-                    "您的预约单（" + appt.getOrderNo() + "）退单申请已被门店驳回"
-                            + (note != null ? "，原因：" + note : "，如有疑问请联系门店客服。"),
+                    truncate("订单已被管理员强制取消：" + petName, 120),
+                    truncate("预约单（" + appt.getOrderNo() + "，" + timeDesc + "）已由门店管理员强制取消，原因：" + trimmedReason, 500),
                     "APPOINTMENT",
                     id,
                     null
@@ -1043,6 +1317,8 @@ public class AppointmentServiceImpl implements AppointmentService {
     public PageResult<AppointmentListVO> pageAdminAppointments(String keyword,
                                                                String status,
                                                                String cancelRequestStatus,
+                                                               String payStatus,
+                                                               String orderNo,
                                                                Long groomerId,
                                                                LocalDate startDate,
                                                                LocalDate endDate,
@@ -1062,6 +1338,12 @@ public class AppointmentServiceImpl implements AppointmentService {
         }
         if (StringUtils.hasText(cancelRequestStatus) && !"ALL".equalsIgnoreCase(cancelRequestStatus.trim())) {
             wrapper.eq(Appointment::getCancelRequestStatus, cancelRequestStatus.trim().toUpperCase());
+        }
+        if (StringUtils.hasText(payStatus) && !"ALL".equalsIgnoreCase(payStatus.trim())) {
+            wrapper.eq(Appointment::getPayStatus, payStatus.trim().toUpperCase());
+        }
+        if (StringUtils.hasText(orderNo)) {
+            wrapper.like(Appointment::getOrderNo, orderNo.trim());
         }
         if (groomerId != null) {
             wrapper.eq(Appointment::getGroomerId, groomerId);
@@ -1433,8 +1715,9 @@ public class AppointmentServiceImpl implements AppointmentService {
         boolean pendingCancel = CancelRequestStatus.PENDING.name().equals(appt.getCancelRequestStatus());
         int rescheduleCount = appt.getRescheduleCount() == null ? 0 : appt.getRescheduleCount();
 
-        boolean canSelfCancel = AppointmentStatus.PENDING_PAY.name().equals(appt.getStatus())
-                || (AppointmentStatus.CONFIRMED.name().equals(appt.getStatus()) && moreThanTwoHoursAway);
+        boolean canSelfCancel = (AppointmentStatus.PENDING_PAY.name().equals(appt.getStatus())
+                || (AppointmentStatus.CONFIRMED.name().equals(appt.getStatus()) && moreThanTwoHoursAway))
+                && !pendingCancel;
         boolean canSelfReschedule = AppointmentStatus.CONFIRMED.name().equals(appt.getStatus())
                 && moreThanTwoHoursAway
                 && rescheduleCount < MAX_RESCHEDULE_COUNT
@@ -1444,12 +1727,17 @@ public class AppointmentServiceImpl implements AppointmentService {
                 ? appt.getAlertTagsSnapshot()
                 : Collections.emptyList();
 
+        boolean isGroomer = SecurityUtils.isGroomer();
+        String rawOwnerPhone = owner != null ? owner.getPhone() : null;
+        String ownerPhone = isGroomer ? maskPhone(rawOwnerPhone) : rawOwnerPhone;
+        String verifyCode = isGroomer ? null : appt.getVerifyCode();
+
         return new AppointmentDetailVO(
                 appt.getId(),
                 appt.getOrderNo(),
                 appt.getOwnerId(),
                 owner != null ? owner.getNickname() : null,
-                owner != null ? owner.getPhone() : null,
+                ownerPhone,
                 appt.getPetId(),
                 appt.getGroomerId(),
                 appt.getScheduleId(),
@@ -1463,7 +1751,7 @@ public class AppointmentServiceImpl implements AppointmentService {
                 appt.getPayStatus(),
                 appt.getPayTime(),
                 appt.getExpireAt(),
-                appt.getVerifyCode(),
+                verifyCode,
                 appt.getOwnerRemark(),
                 rescheduleCount,
                 appt.getCancelRequestStatus(),
@@ -1556,6 +1844,20 @@ public class AppointmentServiceImpl implements AppointmentService {
 
     private String trimToNull(String value) {
         return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    private String maskPhone(String phone) {
+        if (!StringUtils.hasText(phone)) {
+            return null;
+        }
+        String trimmed = phone.trim();
+        if (trimmed.length() >= 7) {
+            return trimmed.substring(0, 3) + "****" + trimmed.substring(trimmed.length() - 4);
+        }
+        if (trimmed.length() >= 4) {
+            return trimmed.substring(0, 1) + "****" + trimmed.substring(trimmed.length() - 2);
+        }
+        return "****";
     }
 
     private String truncate(String value, int maxLen) {

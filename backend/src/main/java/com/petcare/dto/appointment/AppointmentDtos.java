@@ -1,6 +1,7 @@
 package com.petcare.dto.appointment;
 
 import com.petcare.common.typehandler.AlertTagSnapshot;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
@@ -132,6 +133,13 @@ public final class AppointmentDtos {
 
             @Size(max = 255, message = "审批备注长度不能超过 255 个字符")
             String note
+    ) {
+    }
+
+    public record ForceCancelRequest(
+            @NotBlank(message = "请填写强制取消原因")
+            @Size(max = 255, message = "强制取消原因长度不能超过 255 个字符")
+            String reason
     ) {
     }
 

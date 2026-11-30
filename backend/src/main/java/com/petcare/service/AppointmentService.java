@@ -7,6 +7,7 @@ import com.petcare.dto.appointment.AppointmentDtos.AvailableSlotsVO;
 import com.petcare.dto.appointment.AppointmentDtos.CancelAuditRequest;
 import com.petcare.dto.appointment.AppointmentDtos.CancelRequest;
 import com.petcare.dto.appointment.AppointmentDtos.CreateAppointmentRequest;
+import com.petcare.dto.appointment.AppointmentDtos.ForceCancelRequest;
 import com.petcare.dto.appointment.AppointmentDtos.QuoteRequest;
 import com.petcare.dto.appointment.AppointmentDtos.QuoteVO;
 import com.petcare.dto.appointment.AppointmentDtos.ReassignRequest;
@@ -18,7 +19,11 @@ public interface AppointmentService {
 
     QuoteVO quote(QuoteRequest request);
 
-    AvailableSlotsVO getAvailableSlots(LocalDate date, Long petId, Integer durationMinutes);
+    default AvailableSlotsVO getAvailableSlots(LocalDate date, Long petId, Integer durationMinutes) {
+        return getAvailableSlots(date, petId, durationMinutes, null);
+    }
+
+    AvailableSlotsVO getAvailableSlots(LocalDate date, Long petId, Integer durationMinutes, Long excludeAppointmentId);
 
     AppointmentDetailVO createAppointment(CreateAppointmentRequest request);
 
@@ -34,13 +39,29 @@ public interface AppointmentService {
 
     AppointmentDetailVO auditCancelRequest(Long id, CancelAuditRequest request);
 
+    AppointmentDetailVO forceCancelByAdmin(Long id, ForceCancelRequest request);
+
     PageResult<AppointmentListVO> listMyAppointments(String status, long page, long size);
 
     AppointmentDetailVO getAppointmentDetail(Long id);
 
+    default PageResult<AppointmentListVO> pageAdminAppointments(String keyword,
+                                                                String status,
+                                                                String cancelRequestStatus,
+                                                                Long groomerId,
+                                                                LocalDate startDate,
+                                                                LocalDate endDate,
+                                                                long page,
+                                                                long size) {
+        return pageAdminAppointments(
+                keyword, status, cancelRequestStatus, null, null, groomerId, startDate, endDate, page, size);
+    }
+
     PageResult<AppointmentListVO> pageAdminAppointments(String keyword,
                                                         String status,
                                                         String cancelRequestStatus,
+                                                        String payStatus,
+                                                        String orderNo,
                                                         Long groomerId,
                                                         LocalDate startDate,
                                                         LocalDate endDate,

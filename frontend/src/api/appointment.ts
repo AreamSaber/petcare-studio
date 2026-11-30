@@ -19,6 +19,7 @@ export interface AvailableSlotsQuery {
   date: string
   petId: number
   durationMinutes: number
+  excludeAppointmentId?: number
 }
 
 export interface MyAppointmentsQuery {

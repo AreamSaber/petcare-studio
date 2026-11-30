@@ -3,11 +3,15 @@ package com.petcare.common.util;
 import com.petcare.common.api.ErrorCode;
 import com.petcare.common.exception.BusinessException;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 public final class FileMagicUtils {
+
+    public static final int MAGIC_HEADER_LENGTH = 12;
 
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of("jpg", "jpeg", "png", "webp");
     private static final Map<String, Set<String>> EXT_TO_MIME = Map.of(
@@ -18,6 +22,16 @@ public final class FileMagicUtils {
     );
 
     private FileMagicUtils() {
+    }
+
+    /**
+     * 完整读取前 12 字节文件头，避免分段输入流短读导致 WEBP 等格式误判。
+     */
+    public static byte[] readMagicHeader(InputStream inputStream) throws IOException {
+        if (inputStream == null) {
+            return new byte[0];
+        }
+        return inputStream.readNBytes(MAGIC_HEADER_LENGTH);
     }
 
     /**

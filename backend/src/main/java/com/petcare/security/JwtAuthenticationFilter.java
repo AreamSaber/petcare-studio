@@ -47,30 +47,34 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     Long userId = Long.parseLong(claims.getSubject());
                     SysUser user = sysUserMapper.selectById(userId);
                     if (user != null && Integer.valueOf(1).equals(user.getStatus())) {
-                        Long groomerId = null;
-                        if (UserRole.GROOMER.name().equals(user.getRole())) {
-                            GroomerProfile gp = groomerProfileMapper.selectOne(
-                                    new LambdaQueryWrapper<GroomerProfile>()
-                                            .eq(GroomerProfile::getUserId, user.getId())
-                                            .last("LIMIT 1")
-                            );
-                            if (gp != null) {
-                                groomerId = gp.getId();
+                        Integer tokenVersion = jwtUtils.extractTokenVersion(claims);
+                        int currentVersion = user.getTokenVersion() == null ? 1 : user.getTokenVersion();
+                        if (tokenVersion != null && tokenVersion == currentVersion) {
+                            Long groomerId = null;
+                            if (UserRole.GROOMER.name().equals(user.getRole())) {
+                                GroomerProfile gp = groomerProfileMapper.selectOne(
+                                        new LambdaQueryWrapper<GroomerProfile>()
+                                                .eq(GroomerProfile::getUserId, user.getId())
+                                                .last("LIMIT 1")
+                                );
+                                if (gp != null) {
+                                    groomerId = gp.getId();
+                                }
                             }
+                            LoginUser loginUser = new LoginUser(
+                                    user.getId(),
+                                    user.getUsername(),
+                                    user.getNickname(),
+                                    user.getRole(),
+                                    groomerId
+                            );
+                            UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                                    loginUser,
+                                    null,
+                                    List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole()))
+                            );
+                            SecurityContextHolder.getContext().setAuthentication(auth);
                         }
-                        LoginUser loginUser = new LoginUser(
-                                user.getId(),
-                                user.getUsername(),
-                                user.getNickname(),
-                                user.getRole(),
-                                groomerId
-                        );
-                        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
-                                loginUser,
-                                null,
-                                List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole()))
-                        );
-                        SecurityContextHolder.getContext().setAuthentication(auth);
                     }
                 }
             } catch (JwtException | IllegalArgumentException ignored) {

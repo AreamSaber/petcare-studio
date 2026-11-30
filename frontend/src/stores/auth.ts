@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY } from '@/api/http'
-import { getMeApi, loginApi, registerApi } from '@/api/auth'
+import { getMeApi, loginApi, logoutApi, registerApi } from '@/api/auth'
 import type { UserRole } from '@/types/enums'
 import type { AuthToken, LoginPayload, RegisterPayload, UserProfile } from '@/types/models'
 import { useNotificationStore } from './notification'
@@ -14,9 +14,11 @@ export const useAuthStore = defineStore('auth', () => {
   const initialized = ref<boolean>(false)
 
   let inFlightFetchMe: Promise<UserProfile | null> | null = null
+  let isLoggingOut = false
 
   const isLoggedIn = computed<boolean>(() => Boolean(accessToken.value && user.value))
   const role = computed<UserRole | null>(() => user.value?.role ?? null)
+  const isOwner = computed<boolean>(() => role.value === 'OWNER')
 
   const homeRoute = computed<string>(() => {
     if (role.value === 'GROOMER') return '/groomer/workbench'
@@ -96,10 +98,24 @@ export const useAuthStore = defineStore('auth', () => {
     return token
   }
 
-  function logout(): void {
-    clearSession()
-    useNotificationStore().reset()
-    useBookingStore().reset()
+  async function logout(): Promise<void> {
+    if (isLoggingOut) return
+    isLoggingOut = true
+    try {
+      const hasStoredToken = Boolean(localStorage.getItem(ACCESS_TOKEN_KEY))
+      if (accessToken.value && hasStoredToken) {
+        try {
+          await logoutApi()
+        } catch {
+          // Ignore logout API errors so local session cleanup always completes
+        }
+      }
+    } finally {
+      clearSession()
+      useNotificationStore().reset()
+      useBookingStore().reset()
+      isLoggingOut = false
+    }
   }
 
   return {
@@ -109,6 +125,7 @@ export const useAuthStore = defineStore('auth', () => {
     initialized,
     isLoggedIn,
     role,
+    isOwner,
     homeRoute,
     hasRole,
     setSession,

@@ -553,8 +553,8 @@ async function handleSubmitBatch(): Promise<void> {
     message.warning('结束日期不能早于开始日期')
     return
   }
-  if (spanGap > 60) {
-    message.warning('批量排班日期跨度不能超过 60 天，请缩短日期范围')
+  if (batchSpanDays.value > 60) {
+    message.warning('批量排班日期跨度不能超过 60 天（含首尾），请缩短日期范围')
     return
   }
 
@@ -1166,7 +1166,7 @@ onMounted(() => {
                 size="tiny"
                 round
                 :bordered="false"
-                :type="batchSpanDays > 61 ? 'error' : 'info'"
+                :type="batchSpanDays > 60 ? 'error' : 'info'"
                 class="tabular-nums"
               >
                 共 {{ batchSpanDays }} 天

@@ -37,14 +37,14 @@ public class AdminReminderRuleController {
     }
 
     @Operation(summary = "新增提醒周期模板")
-    @AuditLog(module = "REMINDER_RULE", action = "CREATE_RULE")
+    @AuditLog(module = "REMINDER_RULE", action = "新增提醒周期模板")
     @PostMapping
     public Result<HealthReminderRule> createReminderRule(@Valid @RequestBody ReminderRuleRequest request) {
         return Result.ok(healthRecordService.createReminderRule(request));
     }
 
     @Operation(summary = "更新提醒周期模板")
-    @AuditLog(module = "REMINDER_RULE", action = "UPDATE_RULE")
+    @AuditLog(module = "REMINDER_RULE", action = "更新提醒周期模板")
     @PutMapping("/{id}")
     public Result<HealthReminderRule> updateReminderRule(
             @PathVariable Long id,
@@ -53,7 +53,7 @@ public class AdminReminderRuleController {
     }
 
     @Operation(summary = "删除提醒周期模板")
-    @AuditLog(module = "REMINDER_RULE", action = "DELETE_RULE")
+    @AuditLog(module = "REMINDER_RULE", action = "删除提醒周期模板")
     @DeleteMapping("/{id}")
     public Result<Void> deleteReminderRule(@PathVariable Long id) {
         healthRecordService.deleteReminderRule(id);

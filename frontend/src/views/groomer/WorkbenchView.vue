@@ -56,7 +56,7 @@ import {
   getEnumTagType
 } from '@/types/enums'
 import type { HealthRecord, Pet } from '@/types/models'
-import type { GroomerDashboard, GroomerQueueItem } from '@/types/workspace'
+import type { GroomerDashboard, GroomerQueueItem, GroomingCheckupEntity } from '@/types/workspace'
 
 const router = useRouter()
 const message = useMessage()
@@ -219,12 +219,14 @@ function confirmMarkNoShow(item: GroomerQueueItem): void {
 
 const checkupDrawerOpen = ref<boolean>(false)
 const activeCheckupOrder = ref<GroomerQueueItem | null>(null)
+const activeCheckupInitial = ref<GroomingCheckupEntity | null>(null)
 
 async function handleStartCheckup(item: GroomerQueueItem): Promise<void> {
   actionLoadingId.value = item.id
   try {
     const updated = await startCheckupApi(item.id)
     activeCheckupOrder.value = updated
+    activeCheckupInitial.value = null
     checkupDrawerOpen.value = true
     await fetchDashboard()
   } catch {
@@ -236,10 +238,18 @@ async function handleStartCheckup(item: GroomerQueueItem): Promise<void> {
 
 function openContinueCheckup(item: GroomerQueueItem): void {
   activeCheckupOrder.value = item
+  activeCheckupInitial.value = null
+  checkupDrawerOpen.value = true
+}
+
+function openReviseCheckup(item: GroomerQueueItem): void {
+  activeCheckupOrder.value = item
+  activeCheckupInitial.value = item.checkup
   checkupDrawerOpen.value = true
 }
 
 function handleCheckupSubmitted(): void {
+  activeCheckupInitial.value = null
   fetchDashboard()
 }
 
@@ -610,10 +620,22 @@ onBeforeUnmount(() => {
 
               <span
                 v-if="item.cancelRequestStatus === 'PENDING'"
-                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FEF1EE] border border-[#F5B7A8] text-[#C94B2F] text-xs font-semibold"
+                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border"
+                :class="
+                  item.status === 'IN_SERVICE'
+                    ? 'bg-[#FEF1EE] border-[#F5B7A8] text-[#C94B2F]'
+                    : 'bg-[#FFFBEB] border-[#FDE68A] text-[#B45309]'
+                "
               >
                 <AlertTriangle class="w-3.5 h-3.5 shrink-0" />
-                初检中止待管理员审批
+                {{ item.status === 'IN_SERVICE' ? '初检中止待审' : '客户临期退单待审' }}
+              </span>
+              <span
+                v-else-if="item.status === 'IN_SERVICE' && item.cancelRequestStatus === 'REJECTED'"
+                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFFBEB] border border-[#F59E0B] text-[#B45309] text-xs font-semibold"
+              >
+                <AlertTriangle class="w-3.5 h-3.5 shrink-0" />
+                初检中止已驳回
               </span>
             </div>
 
@@ -760,7 +782,30 @@ onBeforeUnmount(() => {
               <div class="lg:w-[236px] lg:pl-5 lg:border-l lg:border-borderWarm shrink-0 flex flex-col justify-center gap-2.5 lg:items-stretch">
                 <!-- CONFIRMED -->
                 <template v-if="item.status === 'CONFIRMED'">
+                  <n-tooltip
+                    v-if="item.cancelRequestStatus === 'PENDING'"
+                    trigger="hover"
+                    placement="top"
+                  >
+                    <template #trigger>
+                      <span class="w-full lg:w-auto inline-flex">
+                        <n-button
+                          type="primary"
+                          size="medium"
+                          class="w-full lg:w-auto lg:min-w-[188px]"
+                          disabled
+                        >
+                          <template #icon>
+                            <KeyRound class="w-4 h-4" />
+                          </template>
+                          核销到店
+                        </n-button>
+                      </span>
+                    </template>
+                    <span>退单待审中，请联系管理员处理</span>
+                  </n-tooltip>
                   <n-button
+                    v-else
                     type="primary"
                     size="medium"
                     class="w-full lg:w-auto lg:min-w-[188px]"
@@ -772,11 +817,18 @@ onBeforeUnmount(() => {
                     </template>
                     核销到店
                   </n-button>
+                  <div
+                    v-if="item.cancelRequestStatus === 'PENDING'"
+                    class="w-full rounded-xl bg-[#FFFBEB] border border-[#FDE68A] px-3 py-2 text-[11px] text-[#B45309] leading-relaxed"
+                  >
+                    退单待审中，请联系管理员处理
+                  </div>
                   <n-button
                     type="error"
                     secondary
                     size="small"
                     class="w-full lg:w-auto lg:min-w-[188px]"
+                    :disabled="item.cancelRequestStatus === 'PENDING'"
                     :loading="actionLoadingId === item.id"
                     @click="confirmMarkNoShow(item)"
                   >
@@ -824,18 +876,59 @@ onBeforeUnmount(() => {
                       尚未提交初检评估，提交后方可洗浴
                     </span>
                   </template>
-                  <div
-                    v-else-if="item.checkup.suitableForGrooming === 0"
-                    class="w-full rounded-xl bg-[#FEF1EE] border border-[#F5B7A8] px-3.5 py-3 text-xs text-[#C94B2F] space-y-1"
-                  >
-                    <div class="font-bold flex items-center gap-1.5">
-                      <AlertTriangle class="w-4 h-4 shrink-0" />
-                      <span>已判定不适宜洗护，等待管理员审核退款</span>
+                  <template v-else-if="item.checkup.suitableForGrooming === 0">
+                    <div
+                      v-if="item.cancelRequestStatus === 'REJECTED'"
+                      class="w-full space-y-2.5"
+                    >
+                      <div
+                        class="w-full rounded-xl bg-[#FFFBEB] border border-[#F59E0B] px-3.5 py-3 text-xs text-[#92400E] space-y-1"
+                      >
+                        <div class="font-bold flex items-start gap-1.5 text-[#B45309]">
+                          <AlertTriangle class="w-4 h-4 shrink-0 mt-0.5 text-[#F59E0B]" />
+                          <span>管理员已驳回初检中止申请，请重新核验爱宠状态并修订初检单</span>
+                        </div>
+                        <div v-if="item.checkup.findings" class="text-[#92400E]/90 leading-relaxed pl-5">
+                          原初检说明：{{ item.checkup.findings }}
+                        </div>
+                      </div>
+                      <n-button
+                        type="warning"
+                        size="medium"
+                        class="w-full lg:w-auto lg:min-w-[196px]"
+                        @click="openReviseCheckup(item)"
+                      >
+                        <template #icon>
+                          <ClipboardCheck class="w-4 h-4" />
+                        </template>
+                        修订健康初检
+                      </n-button>
                     </div>
-                    <div v-if="item.checkup.findings" class="text-[#9F2E16]/90 leading-relaxed pl-5">
-                      说明：{{ item.checkup.findings }}
+                    <div
+                      v-else-if="item.cancelRequestStatus === 'PENDING'"
+                      class="w-full rounded-xl bg-[#FEF1EE] border border-[#F5B7A8] px-3.5 py-3 text-xs text-[#C94B2F] space-y-1"
+                    >
+                      <div class="font-bold flex items-center gap-1.5">
+                        <AlertTriangle class="w-4 h-4 shrink-0" />
+                        <span>已判定不适宜洗护，等待管理员审核退款</span>
+                      </div>
+                      <div v-if="item.checkup.findings" class="text-[#9F2E16]/90 leading-relaxed pl-5">
+                        说明：{{ item.checkup.findings }}
+                      </div>
                     </div>
-                  </div>
+                    <div
+                      v-else
+                      class="w-full rounded-xl bg-[#FEF1EE] border border-[#F5B7A8] px-3.5 py-3 text-xs text-[#C94B2F] space-y-1"
+                    >
+                      <div class="font-bold flex items-center gap-1.5">
+                        <AlertTriangle class="w-4 h-4 shrink-0" />
+                        <span>已判定不适宜洗护，等待后续处理</span>
+                      </div>
+                      <div v-if="item.checkup.findings" class="text-[#9F2E16]/90 leading-relaxed pl-5">
+                        说明：{{ item.checkup.findings }}
+                      </div>
+                    </div>
+                  </template>
                 </template>
 
                 <!-- IN_SERVICE + WASHING -->
@@ -1060,6 +1153,7 @@ onBeforeUnmount(() => {
     <CheckupDrawer
       v-model:show="checkupDrawerOpen"
       :appointment="activeCheckupOrder"
+      :initial-checkup="activeCheckupInitial"
       @submitted="handleCheckupSubmitted"
     />
 

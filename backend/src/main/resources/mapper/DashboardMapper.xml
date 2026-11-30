@@ -30,10 +30,12 @@
 
     <select id="countPendingAbnormalCheckups" resultType="long">
         SELECT COUNT(*)
-        FROM grooming_checkup
-        WHERE deleted = 0
-          AND has_abnormality = 1
-          AND follow_up_status = 'PENDING'
+        FROM grooming_checkup c
+        INNER JOIN appointment a ON a.id = c.appointment_id AND a.deleted = 0
+        INNER JOIN pet p ON p.id = c.pet_id AND p.deleted = 0
+        WHERE c.deleted = 0
+          AND (c.has_abnormality = 1 OR c.suitable_for_grooming = 0)
+          AND c.follow_up_status = 'PENDING'
     </select>
 
     <select id="countOverdueHealthPets" resultType="long">
@@ -163,7 +165,7 @@
         INNER JOIN groomer_profile gp ON gp.id = c.groomer_id
         INNER JOIN sys_user groomer_u ON groomer_u.id = gp.user_id
         WHERE c.deleted = 0
-          AND c.has_abnormality = 1
+          AND (c.has_abnormality = 1 OR c.suitable_for_grooming = 0)
           AND c.follow_up_status = 'PENDING'
         ORDER BY c.created_at DESC, c.id DESC
         LIMIT #{limit}

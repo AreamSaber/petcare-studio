@@ -25,6 +25,13 @@ export function refreshTokenApi(refreshToken: string): Promise<AuthToken> {
   )
 }
 
+export function logoutApi(): Promise<void> {
+  return httpPost<void>('/auth/logout', undefined, {
+    skipAuthRefresh: true,
+    silentError: true
+  })
+}
+
 export function getMeApi(config?: AxiosRequestConfig): Promise<UserProfile> {
   return httpGet<UserProfile>('/users/me', config)
 }

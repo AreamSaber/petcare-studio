@@ -87,6 +87,10 @@ const recentAbnormalList = computed<AbnormalCheckupBriefItem[]>(
   () => overview.value?.recentAbnormalCheckups ?? []
 )
 
+const pendingAbnormalTotalCount = computed<number>(
+  () => overview.value?.pendingAbnormalCheckups ?? recentAbnormalList.value.length
+)
+
 function formatCurrency(val: number | null | undefined): string {
   const num = Number(val ?? 0)
   if (Number.isNaN(num)) return '0.00'
@@ -1219,17 +1223,21 @@ onBeforeUnmount(() => {
             <AlertTriangle class="w-4 h-4" />
           </div>
           <div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <h2 class="text-base font-bold text-[#1F2937] m-0">近期初检健康异常待跟进</h2>
               <n-tag
-                v-if="recentAbnormalList.length > 0"
+                v-if="pendingAbnormalTotalCount > 0"
                 size="tiny"
                 round
                 :bordered="false"
                 type="error"
                 class="tabular-nums"
               >
-                {{ recentAbnormalList.length }} 条待办
+                {{
+                  pendingAbnormalTotalCount > recentAbnormalList.length
+                    ? `共 ${pendingAbnormalTotalCount} 条待办（仅展示最近 ${recentAbnormalList.length || 10} 条）`
+                    : `${pendingAbnormalTotalCount} 条待办`
+                }}
               </n-tag>
             </div>
             <p class="text-xs text-[#9CA3AF] m-0 mt-0.5">

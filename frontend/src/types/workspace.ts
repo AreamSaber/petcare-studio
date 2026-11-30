@@ -520,3 +520,8 @@ export interface CancelAuditPayload {
   approved: boolean
   note?: string | null
 }
+
+/** Maps backend AppointmentDtos.ForceCancelRequest */
+export interface ForceCancelPayload {
+  reason: string
+}

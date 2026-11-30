@@ -49,8 +49,9 @@ public class AppointmentController {
     public Result<AvailableSlotsVO> getAvailableSlots(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam Long petId,
-            @RequestParam Integer durationMinutes) {
-        return Result.ok(appointmentService.getAvailableSlots(date, petId, durationMinutes));
+            @RequestParam Integer durationMinutes,
+            @RequestParam(required = false) Long excludeAppointmentId) {
+        return Result.ok(appointmentService.getAvailableSlots(date, petId, durationMinutes, excludeAppointmentId));
     }
 
     @Operation(summary = "提交洗护预约单")

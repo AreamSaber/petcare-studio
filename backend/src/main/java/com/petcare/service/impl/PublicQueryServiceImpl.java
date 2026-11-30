@@ -6,7 +6,6 @@ import com.petcare.common.api.ErrorCode;
 import com.petcare.common.api.PageResult;
 import com.petcare.common.exception.BusinessException;
 import com.petcare.entity.Appointment;
-import com.petcare.entity.AppointmentItem;
 import com.petcare.entity.AppointmentReview;
 import com.petcare.entity.GroomerProfile;
 import com.petcare.entity.Pet;
@@ -15,7 +14,6 @@ import com.petcare.entity.ServiceItem;
 import com.petcare.entity.ServicePricing;
 import com.petcare.entity.SysBannerNotice;
 import com.petcare.entity.SysUser;
-import com.petcare.mapper.AppointmentItemMapper;
 import com.petcare.mapper.AppointmentMapper;
 import com.petcare.mapper.AppointmentReviewMapper;
 import com.petcare.mapper.GroomerProfileMapper;
@@ -57,7 +55,6 @@ public class PublicQueryServiceImpl implements PublicQueryService {
     private final SysUserMapper sysUserMapper;
     private final AppointmentReviewMapper appointmentReviewMapper;
     private final AppointmentMapper appointmentMapper;
-    private final AppointmentItemMapper appointmentItemMapper;
     private final PetMapper petMapper;
 
     @Override
@@ -75,10 +72,18 @@ public class PublicQueryServiceImpl implements PublicQueryService {
                 .orderByAsc(SysBannerNotice::getSortOrder)
                 .orderByDesc(SysBannerNotice::getCreatedAt)));
 
-        List<ServiceItem> featuredItems = serviceItemMapper.selectList(new LambdaQueryWrapper<ServiceItem>()
-                .eq(ServiceItem::getStatus, 1)
-                .eq(ServiceItem::getIsFeatured, 1)
-                .orderByAsc(ServiceItem::getSortOrder, ServiceItem::getId));
+        List<ServiceCategory> enabledCategories = serviceCategoryMapper.selectList(new LambdaQueryWrapper<ServiceCategory>()
+                .eq(ServiceCategory::getStatus, 1));
+        Set<Long> enabledCategoryIds = enabledCategories.stream()
+                .map(ServiceCategory::getId)
+                .collect(Collectors.toSet());
+        List<ServiceItem> featuredItems = enabledCategoryIds.isEmpty()
+                ? Collections.emptyList()
+                : serviceItemMapper.selectList(new LambdaQueryWrapper<ServiceItem>()
+                        .eq(ServiceItem::getStatus, 1)
+                        .eq(ServiceItem::getIsFeatured, 1)
+                        .in(ServiceItem::getCategoryId, enabledCategoryIds)
+                        .orderByAsc(ServiceItem::getSortOrder, ServiceItem::getId));
         vo.setFeaturedServices(enrichServices(featuredItems, false));
         vo.setGroomers(listPublicGroomers(null));
         return vo;
@@ -89,26 +94,36 @@ public class PublicQueryServiceImpl implements PublicQueryService {
         List<ServiceCategory> categories = serviceCategoryMapper.selectList(new LambdaQueryWrapper<ServiceCategory>()
                 .eq(ServiceCategory::getStatus, 1)
                 .orderByAsc(ServiceCategory::getSortOrder, ServiceCategory::getId));
+        Set<Long> enabledCategoryIds = categories.stream()
+                .map(ServiceCategory::getId)
+                .collect(Collectors.toSet());
 
-        LambdaQueryWrapper<ServiceItem> wrapper = new LambdaQueryWrapper<ServiceItem>()
-                .eq(ServiceItem::getStatus, 1)
-                .orderByAsc(ServiceItem::getSortOrder, ServiceItem::getId);
-        if (categoryId != null) {
-            wrapper.eq(ServiceItem::getCategoryId, categoryId);
-        }
-        if (StringUtils.hasText(itemType)) {
-            wrapper.eq(ServiceItem::getItemType, itemType.trim().toUpperCase());
-        }
-        if (StringUtils.hasText(species) && !"ALL".equalsIgnoreCase(species)) {
-            String sp = species.trim().toUpperCase();
-            wrapper.in(ServiceItem::getApplicableSpecies, List.of(sp, "ALL"));
-        }
-        if (StringUtils.hasText(keyword)) {
-            String kw = keyword.trim();
-            wrapper.and(w -> w.like(ServiceItem::getName, kw).or().like(ServiceItem::getSummary, kw));
+        List<ServiceItem> items;
+        if (enabledCategoryIds.isEmpty() || (categoryId != null && !enabledCategoryIds.contains(categoryId))) {
+            items = Collections.emptyList();
+        } else {
+            LambdaQueryWrapper<ServiceItem> wrapper = new LambdaQueryWrapper<ServiceItem>()
+                    .eq(ServiceItem::getStatus, 1)
+                    .orderByAsc(ServiceItem::getSortOrder, ServiceItem::getId);
+            if (categoryId != null) {
+                wrapper.eq(ServiceItem::getCategoryId, categoryId);
+            } else {
+                wrapper.in(ServiceItem::getCategoryId, enabledCategoryIds);
+            }
+            if (StringUtils.hasText(itemType)) {
+                wrapper.eq(ServiceItem::getItemType, itemType.trim().toUpperCase());
+            }
+            if (StringUtils.hasText(species) && !"ALL".equalsIgnoreCase(species)) {
+                String sp = species.trim().toUpperCase();
+                wrapper.in(ServiceItem::getApplicableSpecies, List.of(sp, "ALL"));
+            }
+            if (StringUtils.hasText(keyword)) {
+                String kw = keyword.trim();
+                wrapper.and(w -> w.like(ServiceItem::getName, kw).or().like(ServiceItem::getSummary, kw));
+            }
+            items = serviceItemMapper.selectList(wrapper);
         }
 
-        List<ServiceItem> items = serviceItemMapper.selectList(wrapper);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("categories", categories);
         result.put("services", enrichServices(items, true));
@@ -121,20 +136,22 @@ public class PublicQueryServiceImpl implements PublicQueryService {
         if (item == null || !Integer.valueOf(1).equals(item.getStatus())) {
             throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "服务项目不存在或已下架");
         }
-        PublicServiceVO serviceVO = enrichServices(List.of(item), true).get(0);
-
-        List<AppointmentItem> apptItems = appointmentItemMapper.selectList(new LambdaQueryWrapper<AppointmentItem>()
-                .eq(AppointmentItem::getServiceId, id));
-        Set<Long> apptIds = apptItems.stream().map(AppointmentItem::getAppointmentId).collect(Collectors.toSet());
-        List<PublicReviewVO> recentReviews = Collections.emptyList();
-        if (!apptIds.isEmpty()) {
-            List<AppointmentReview> reviews = appointmentReviewMapper.selectList(new LambdaQueryWrapper<AppointmentReview>()
-                    .in(AppointmentReview::getAppointmentId, apptIds)
-                    .eq(AppointmentReview::getVisible, 1)
-                    .orderByDesc(AppointmentReview::getCreatedAt)
-                    .last("LIMIT 10"));
-            recentReviews = enrichReviews(reviews);
+        ServiceCategory category = item.getCategoryId() != null
+                ? serviceCategoryMapper.selectById(item.getCategoryId())
+                : null;
+        if (category == null || !Integer.valueOf(1).equals(category.getStatus())) {
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "服务项目不存在或已下架");
         }
+        List<PublicServiceVO> enriched = enrichServices(List.of(item), true);
+        if (enriched.isEmpty()) {
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "服务项目不存在或已下架");
+        }
+        PublicServiceVO serviceVO = enriched.get(0);
+
+        List<AppointmentReview> reviews = appointmentReviewMapper.selectRecentVisibleByServiceId(id, 10);
+        List<PublicReviewVO> recentReviews = (reviews == null || reviews.isEmpty())
+                ? Collections.emptyList()
+                : enrichReviews(reviews);
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("service", serviceVO);
@@ -206,18 +223,31 @@ public class PublicQueryServiceImpl implements PublicQueryService {
         if (items.isEmpty()) {
             return Collections.emptyList();
         }
-        Set<Long> catIds = items.stream().map(ServiceItem::getCategoryId).collect(Collectors.toSet());
-        Map<Long, String> catNameMap = serviceCategoryMapper.selectBatchIds(catIds).stream()
-                .collect(Collectors.toMap(ServiceCategory::getId, ServiceCategory::getName));
+        Set<Long> catIds = items.stream()
+                .map(ServiceItem::getCategoryId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, String> catNameMap = catIds.isEmpty()
+                ? Collections.emptyMap()
+                : serviceCategoryMapper.selectBatchIds(catIds).stream()
+                        .filter(c -> Integer.valueOf(1).equals(c.getStatus()))
+                        .collect(Collectors.toMap(ServiceCategory::getId, ServiceCategory::getName));
 
-        Set<Long> serviceIds = items.stream().map(ServiceItem::getId).collect(Collectors.toSet());
+        List<ServiceItem> validItems = items.stream()
+                .filter(item -> item.getCategoryId() != null && catNameMap.containsKey(item.getCategoryId()))
+                .toList();
+        if (validItems.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        Set<Long> serviceIds = validItems.stream().map(ServiceItem::getId).collect(Collectors.toSet());
         List<ServicePricing> allPricings = servicePricingMapper.selectList(new LambdaQueryWrapper<ServicePricing>()
                 .in(ServicePricing::getServiceId, serviceIds)
                 .eq(ServicePricing::getEnabled, 1));
         Map<Long, List<ServicePricing>> pricingMap = allPricings.stream()
                 .collect(Collectors.groupingBy(ServicePricing::getServiceId));
 
-        return items.stream().map(item -> {
+        return validItems.stream().map(item -> {
             PublicServiceVO vo = new PublicServiceVO();
             vo.setId(item.getId());
             vo.setCategoryId(item.getCategoryId());

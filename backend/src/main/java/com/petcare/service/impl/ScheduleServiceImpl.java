@@ -21,13 +21,16 @@ import com.petcare.mapper.SysUserMapper;
 import com.petcare.service.ScheduleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -90,12 +93,25 @@ public class ScheduleServiceImpl implements ScheduleService {
                 : sysUserMapper.selectBatchIds(userIds).stream()
                 .collect(Collectors.toMap(SysUser::getId, Function.identity()));
 
+        List<AppointmentMapper.GroomerDateOrderCount> orderCounts = appointmentMapper
+                .countActiveGroupedByGroomerAndDate(effectiveStart, effectiveEnd, groomerIds);
+        Map<ScheduleKey, Integer> activeCountMap = new HashMap<>();
+        if (orderCounts != null) {
+            for (AppointmentMapper.GroomerDateOrderCount row : orderCounts) {
+                if (row != null && row.getGroomerId() != null && row.getAppointmentDate() != null) {
+                    activeCountMap.put(
+                            new ScheduleKey(row.getGroomerId(), row.getAppointmentDate()),
+                            row.getOrderCount() != null ? row.getOrderCount() : 0
+                    );
+                }
+            }
+        }
+
         return schedules.stream().map(schedule -> {
             GroomerProfile groomer = groomerMap.get(schedule.getGroomerId());
             SysUser user = groomer != null ? userMap.get(groomer.getUserId()) : null;
-            int activeOrderCount = appointmentMapper
-                    .selectActiveByGroomerAndDate(schedule.getGroomerId(), schedule.getWorkDate())
-                    .size();
+            int activeOrderCount = activeCountMap.getOrDefault(
+                    new ScheduleKey(schedule.getGroomerId(), schedule.getWorkDate()), 0);
             return toVO(schedule, groomer, user, activeOrderCount);
         }).toList();
     }
@@ -110,7 +126,7 @@ public class ScheduleServiceImpl implements ScheduleService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ScheduleVO saveSchedule(ScheduleSaveRequest request) {
         validateTimeBounds(request.startTime(), request.endTime(), request.breakStartTime(), request.breakEndTime());
 
@@ -121,7 +137,8 @@ public class ScheduleServiceImpl implements ScheduleService {
         SysUser user = sysUserMapper.selectById(groomer.getUserId());
         String remark = trimToNull(request.remark());
 
-        GroomerSchedule existing = groomerScheduleMapper.selectRawByGroomerAndDate(
+        // 对目标排班行先加 FOR UPDATE 行锁，与下单引擎完全互斥
+        GroomerSchedule existing = groomerScheduleMapper.selectRawByGroomerAndDateForUpdate(
                 request.groomerId(), request.workDate());
         GroomerSchedule saved;
         int activeOrderCount;
@@ -162,11 +179,13 @@ public class ScheduleServiceImpl implements ScheduleService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public ScheduleVO updateSchedule(Long id, ScheduleUpdateRequest request) {
         validateTimeBounds(request.startTime(), request.endTime(), request.breakStartTime(), request.breakEndTime());
 
-        GroomerSchedule schedule = groomerScheduleMapper.selectById(id);
+        // 先对排班记录加 FOR UPDATE 行锁，与下单/改期/改派完全互斥
+        GroomerSchedule locked = groomerScheduleMapper.selectByIdForUpdate(id);
+        GroomerSchedule schedule = locked != null ? locked : groomerScheduleMapper.selectById(id);
         if (schedule == null) {
             throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "排班记录不存在");
         }
@@ -188,14 +207,14 @@ public class ScheduleServiceImpl implements ScheduleService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public Map<String, Integer> batchGenerateSchedules(ScheduleBatchRequest request) {
         if (request.endDate().isBefore(request.startDate())) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "结束日期不能早于开始日期");
         }
         long spanDays = ChronoUnit.DAYS.between(request.startDate(), request.endDate());
-        if (spanDays > MAX_BATCH_SPAN_DAYS) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "批量排班日期跨度不能超过 60 天");
+        if (spanDays >= MAX_BATCH_SPAN_DAYS) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "单次批量排班日期跨度不能超过 60 天");
         }
         validateTimeBounds(request.startTime(), request.endTime(), request.breakStartTime(), request.breakEndTime());
 
@@ -214,46 +233,74 @@ public class ScheduleServiceImpl implements ScheduleService {
         boolean overwrite = Boolean.TRUE.equals(request.overwriteExisting());
         String remark = trimToNull(request.remark());
 
+        Map<ScheduleKey, GroomerSchedule> probedMap = new LinkedHashMap<>();
+        List<Long> idsToLock = new ArrayList<>();
+        for (Long groomerId : uniqueGroomerIds) {
+            for (LocalDate date = request.startDate(); !date.isAfter(request.endDate()); date = date.plusDays(1)) {
+                GroomerSchedule existing = groomerScheduleMapper.selectRawByGroomerAndDate(groomerId, date);
+                probedMap.put(new ScheduleKey(groomerId, date), existing);
+                if (existing != null && existing.getId() != null
+                        && (overwrite || !Integer.valueOf(0).equals(existing.getDeleted()))) {
+                    idsToLock.add(existing.getId());
+                }
+            }
+        }
+
+        // 按 id ASC 确定性顺序批量加 FOR UPDATE 行锁，防止与并发预约/改期/改派产生死锁或竞态
+        Map<Long, GroomerSchedule> lockedById = Collections.emptyMap();
+        if (!idsToLock.isEmpty()) {
+            List<Long> sortedIds = idsToLock.stream().distinct().sorted().toList();
+            List<GroomerSchedule> lockedRows = groomerScheduleMapper.selectRawByIdsOrderedForUpdate(sortedIds);
+            if (lockedRows != null && !lockedRows.isEmpty()) {
+                lockedById = lockedRows.stream()
+                        .collect(Collectors.toMap(GroomerSchedule::getId, Function.identity(), (a, b) -> a));
+            }
+        }
+
         int createdCount = 0;
         int updatedCount = 0;
         int skippedCount = 0;
 
-        for (Long groomerId : uniqueGroomerIds) {
-            for (LocalDate date = request.startDate(); !date.isAfter(request.endDate()); date = date.plusDays(1)) {
-                GroomerSchedule existing = groomerScheduleMapper.selectRawByGroomerAndDate(groomerId, date);
-                if (existing != null && Integer.valueOf(0).equals(existing.getDeleted())) {
-                    if (!overwrite) {
-                        skippedCount++;
-                        continue;
-                    }
-                    validateScheduleProtection(
-                            groomerId, date,
-                            request.startTime(), request.endTime(),
-                            request.breakStartTime(), request.breakEndTime(),
-                            request.maxOrders(), request.status());
-                    updateScheduleFields(existing,
-                            request.startTime(), request.endTime(),
-                            request.breakStartTime(), request.breakEndTime(),
-                            request.maxOrders(), request.status(), remark);
-                    updatedCount++;
-                } else if (existing != null) {
-                    validateScheduleProtection(
-                            groomerId, date,
-                            request.startTime(), request.endTime(),
-                            request.breakStartTime(), request.breakEndTime(),
-                            request.maxOrders(), request.status());
-                    restoreDeletedSchedule(existing,
-                            request.startTime(), request.endTime(),
-                            request.breakStartTime(), request.breakEndTime(),
-                            request.maxOrders(), request.status(), remark);
-                    createdCount++;
-                } else {
-                    insertNewSchedule(groomerId, date,
-                            request.startTime(), request.endTime(),
-                            request.breakStartTime(), request.breakEndTime(),
-                            request.maxOrders(), request.status(), remark);
-                    createdCount++;
+        for (Map.Entry<ScheduleKey, GroomerSchedule> entry : probedMap.entrySet()) {
+            Long groomerId = entry.getKey().groomerId();
+            LocalDate date = entry.getKey().workDate();
+            GroomerSchedule probed = entry.getValue();
+            GroomerSchedule existing = (probed != null && probed.getId() != null)
+                    ? lockedById.getOrDefault(probed.getId(), probed)
+                    : probed;
+
+            if (existing != null && Integer.valueOf(0).equals(existing.getDeleted())) {
+                if (!overwrite) {
+                    skippedCount++;
+                    continue;
                 }
+                validateScheduleProtection(
+                        groomerId, date,
+                        request.startTime(), request.endTime(),
+                        request.breakStartTime(), request.breakEndTime(),
+                        request.maxOrders(), request.status());
+                updateScheduleFields(existing,
+                        request.startTime(), request.endTime(),
+                        request.breakStartTime(), request.breakEndTime(),
+                        request.maxOrders(), request.status(), remark);
+                updatedCount++;
+            } else if (existing != null) {
+                validateScheduleProtection(
+                        groomerId, date,
+                        request.startTime(), request.endTime(),
+                        request.breakStartTime(), request.breakEndTime(),
+                        request.maxOrders(), request.status());
+                restoreDeletedSchedule(existing,
+                        request.startTime(), request.endTime(),
+                        request.breakStartTime(), request.breakEndTime(),
+                        request.maxOrders(), request.status(), remark);
+                createdCount++;
+            } else {
+                insertNewSchedule(groomerId, date,
+                        request.startTime(), request.endTime(),
+                        request.breakStartTime(), request.breakEndTime(),
+                        request.maxOrders(), request.status(), remark);
+                createdCount++;
             }
         }
 
@@ -395,5 +442,8 @@ public class ScheduleServiceImpl implements ScheduleService {
 
     private String trimToNull(String value) {
         return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    private record ScheduleKey(Long groomerId, LocalDate workDate) {
     }
 }

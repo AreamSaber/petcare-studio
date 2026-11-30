@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { computed, h, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NButton,
@@ -34,6 +34,7 @@ import AppointmentStepper from '@/components/AppointmentStepper.vue'
 import PetAlertBadges from '@/components/PetAlertBadges.vue'
 import {
   auditCancelRequestApi,
+  forceCancelAdminAppointmentApi,
   getAdminAppointmentDetailApi,
   listAdminGroomersApi,
   pageAdminAppointmentsApi,
@@ -178,59 +179,24 @@ async function fetchPendingAuditCount(): Promise<void> {
 async function fetchAppointments(): Promise<void> {
   loading.value = true
   try {
-    const orderNoKw = filters.orderNo.trim()
-    const generalKw = filters.keyword.trim()
-    const needsClientRefine =
-      Boolean(filters.payStatus) || (Boolean(orderNoKw) && Boolean(generalKw))
-
-    const serverKeyword = orderNoKw || generalKw || undefined
+    const orderNo = filters.orderNo.trim() || undefined
+    const keyword = filters.keyword.trim() || undefined
     const [startDate, endDate] = filters.dateRange ?? [undefined, undefined]
 
-    if (!needsClientRefine) {
-      const res = await pageAdminAppointmentsApi({
-        keyword: serverKeyword,
-        status: filters.status ?? undefined,
-        cancelRequestStatus: filters.cancelRequestStatus ?? undefined,
-        groomerId: filters.groomerId ?? undefined,
-        startDate,
-        endDate,
-        page: page.value,
-        size: pageSize.value
-      })
-      appointments.value = res.records
-      total.value = res.total
-    } else {
-      const res = await pageAdminAppointmentsApi({
-        keyword: serverKeyword,
-        status: filters.status ?? undefined,
-        cancelRequestStatus: filters.cancelRequestStatus ?? undefined,
-        groomerId: filters.groomerId ?? undefined,
-        startDate,
-        endDate,
-        page: 1,
-        size: 100
-      })
-
-      let list = res.records
-      if (filters.payStatus) {
-        list = list.filter((item) => item.payStatus === filters.payStatus)
-      }
-      if (orderNoKw) {
-        const lowerNo = orderNoKw.toLowerCase()
-        list = list.filter((item) => item.orderNo.toLowerCase().includes(lowerNo))
-      }
-      if (generalKw) {
-        const lowerKw = generalKw.toLowerCase()
-        list = list.filter((item) => {
-          const haystacks = [item.ownerNickname, item.ownerPhone, item.petName, item.orderNo]
-          return haystacks.some((text) => (text || '').toLowerCase().includes(lowerKw))
-        })
-      }
-
-      total.value = list.length
-      const startIdx = (page.value - 1) * pageSize.value
-      appointments.value = list.slice(startIdx, startIdx + pageSize.value)
-    }
+    const res = await pageAdminAppointmentsApi({
+      orderNo,
+      keyword,
+      status: filters.status ?? undefined,
+      payStatus: filters.payStatus ?? undefined,
+      cancelRequestStatus: filters.cancelRequestStatus ?? undefined,
+      groomerId: filters.groomerId ?? undefined,
+      startDate,
+      endDate,
+      page: page.value,
+      size: pageSize.value
+    })
+    appointments.value = res.records ?? []
+    total.value = res.total ?? 0
   } catch {
     // Handled by interceptor
   } finally {
@@ -286,10 +252,15 @@ const detailDrawerOpen = ref<boolean>(false)
 const detailLoading = ref<boolean>(false)
 const detailData = ref<AppointmentDetail | null>(null)
 
-const detailDrawerWidth = computed<number>(() => {
-  if (typeof window === 'undefined') return 760
-  return Math.min(780, Math.max(360, window.innerWidth - 24))
-})
+const viewportWidth = ref<number>(typeof window !== 'undefined' ? window.innerWidth : 1280)
+
+function handleViewportResize(): void {
+  viewportWidth.value = window.innerWidth
+}
+
+const detailDrawerWidth = computed<number>(() =>
+  Math.min(780, Math.max(360, viewportWidth.value - 24))
+)
 
 async function openDetailDrawer(appointmentId: number): Promise<void> {
   detailDrawerOpen.value = true
@@ -422,11 +393,16 @@ const auditDetail = ref<AppointmentDetail | null>(null)
 const auditFallbackSummary = ref<{
   orderNo: string
   petName: string
+  status: AppointmentStatus
   cancelReason: string | null
   totalAmount: number
   payStatus: PayStatus
 } | null>(null)
 const auditNote = ref<string>('')
+
+const isAuditInService = computed<boolean>(
+  () => (auditDetail.value?.status ?? auditFallbackSummary.value?.status) === 'IN_SERVICE'
+)
 
 async function openAuditModalFromRow(row: AppointmentListItem): Promise<void> {
   auditTargetId.value = row.id
@@ -435,6 +411,7 @@ async function openAuditModalFromRow(row: AppointmentListItem): Promise<void> {
   auditFallbackSummary.value = {
     orderNo: row.orderNo,
     petName: row.petName,
+    status: row.status,
     cancelReason: row.cancelReason,
     totalAmount: row.totalAmount,
     payStatus: row.payStatus
@@ -457,6 +434,7 @@ function openAuditModalFromDetail(detail: AppointmentDetail): void {
   auditFallbackSummary.value = {
     orderNo: detail.orderNo,
     petName: detail.petInfo?.name || '爱宠',
+    status: detail.status,
     cancelReason: detail.cancelReason,
     totalAmount: detail.totalAmount,
     payStatus: detail.payStatus
@@ -467,6 +445,7 @@ function openAuditModalFromDetail(detail: AppointmentDetail): void {
 
 async function handleAuditDecision(approved: boolean): Promise<void> {
   if (auditTargetId.value === null) return
+  const wasInService = isAuditInService.value
   auditSubmittingAction.value = approved ? 'approve' : 'reject'
   try {
     const updated = await auditCancelRequestApi(auditTargetId.value, {
@@ -474,7 +453,11 @@ async function handleAuditDecision(approved: boolean): Promise<void> {
       note: auditNote.value.trim() || null
     })
     message.success(
-      approved ? '已批准退单/中止申请并触发全额退款' : '已驳回该退单/中止申请'
+      approved
+        ? '已批准退单/中止申请并触发全额退款'
+        : wasInService
+          ? '已驳回初检中止申请，将退回洗护师重新核验并修订健康初检单'
+          : '已驳回该退单/中止申请'
     )
     auditModalOpen.value = false
     if (detailDrawerOpen.value && detailData.value?.id === updated.id) {
@@ -485,6 +468,88 @@ async function handleAuditDecision(approved: boolean): Promise<void> {
     // Handled by interceptor
   } finally {
     auditSubmittingAction.value = null
+  }
+}
+
+// ==================== Admin Force Cancel Modal ====================
+
+interface ForceCancelContext {
+  id: number
+  orderNo: string
+  petName: string
+  status: AppointmentStatus
+  payStatus: PayStatus
+  totalAmount: number
+}
+
+const FORCE_CANCEL_QUICK_REASONS: string[] = [
+  '宠物临时突发身体不适，经与宠物主协商一致强制取消并全额退款',
+  '门店排班或设备临时异常无法履约，管理员兜底强制取消并退款',
+  '客户致电确认取消预约，核实后由管理员代办强制取消'
+]
+
+const forceCancelModalOpen = ref<boolean>(false)
+const forceCancelSubmitting = ref<boolean>(false)
+const forceCancelContext = ref<ForceCancelContext | null>(null)
+const forceCancelReason = ref<string>('')
+
+function canForceCancel(status: AppointmentStatus | string | null | undefined): boolean {
+  return status === 'PENDING_PAY' || status === 'CONFIRMED' || status === 'IN_SERVICE'
+}
+
+function openForceCancelModalFromRow(row: AppointmentListItem): void {
+  forceCancelContext.value = {
+    id: row.id,
+    orderNo: row.orderNo,
+    petName: row.petName,
+    status: row.status,
+    payStatus: row.payStatus,
+    totalAmount: row.totalAmount
+  }
+  forceCancelReason.value = ''
+  forceCancelModalOpen.value = true
+}
+
+function openForceCancelModalFromDetail(detail: AppointmentDetail): void {
+  forceCancelContext.value = {
+    id: detail.id,
+    orderNo: detail.orderNo,
+    petName: detail.petInfo?.name || '爱宠',
+    status: detail.status,
+    payStatus: detail.payStatus,
+    totalAmount: detail.totalAmount
+  }
+  forceCancelReason.value = ''
+  forceCancelModalOpen.value = true
+}
+
+async function handleSubmitForceCancel(): Promise<void> {
+  if (!forceCancelContext.value) return
+  const reason = forceCancelReason.value.trim()
+  if (!reason) {
+    message.warning('请填写强制取消原因（将留痕审计并同步通知相关方）')
+    return
+  }
+
+  forceCancelSubmitting.value = true
+  try {
+    const updated = await forceCancelAdminAppointmentApi(forceCancelContext.value.id, {
+      reason
+    })
+    message.success(
+      updated.payStatus === 'REFUNDED'
+        ? '已强制取消预约并完成全额原路退款'
+        : '已强制取消该预约订单并释放对应时段'
+    )
+    forceCancelModalOpen.value = false
+    if (detailDrawerOpen.value && detailData.value?.id === updated.id) {
+      detailData.value = updated
+    }
+    await Promise.all([fetchAppointments(), fetchPendingAuditCount()])
+  } catch {
+    // Handled by interceptor
+  } finally {
+    forceCancelSubmitting.value = false
   }
 }
 
@@ -524,7 +589,7 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
   {
     title: '宠物与宠物主',
     key: 'petName',
-    minWidth: 164,
+    minWidth: 154,
     render(row) {
       return h('div', { class: 'space-y-1' }, [
         h('div', { class: 'flex items-center gap-1.5' }, [
@@ -565,7 +630,7 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
   {
     title: '洗护服务项目',
     key: 'itemsSummary',
-    minWidth: 158,
+    minWidth: 148,
     render(row) {
       const summary =
         row.itemsSummary ||
@@ -575,7 +640,7 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
       return h(
         'div',
         {
-          class: 'text-xs text-[#374151] leading-relaxed line-clamp-2 max-w-[180px]',
+          class: 'text-xs text-[#374151] leading-relaxed line-clamp-2 max-w-[168px]',
           title: summary
         },
         summary
@@ -654,10 +719,10 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
   {
     title: '调度操作',
     key: 'actions',
-    width: 130,
+    width: 150,
     fixed: 'right',
     render(row) {
-      return h('div', { class: 'flex items-center gap-1.5 flex-wrap' }, [
+      return h('div', { class: 'flex items-center gap-1 flex-wrap' }, [
         h(
           NButton,
           {
@@ -692,6 +757,18 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
                 onClick: () => openAuditModalFromRow(row)
               },
               { default: () => '退单审核' }
+            )
+          : null,
+        canForceCancel(row.status)
+          ? h(
+              NButton,
+              {
+                size: 'tiny',
+                quaternary: true,
+                type: 'error',
+                onClick: () => openForceCancelModalFromRow(row)
+              },
+              { default: () => '强制取消' }
             )
           : null
       ])
@@ -728,8 +805,13 @@ function applyInitialRouteQuery(): void {
 }
 
 onMounted(async () => {
+  window.addEventListener('resize', handleViewportResize)
   applyInitialRouteQuery()
   await Promise.all([fetchGroomers(), fetchAppointments(), fetchPendingAuditCount()])
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', handleViewportResize)
 })
 </script>
 
@@ -965,7 +1047,7 @@ onMounted(async () => {
               </n-tag>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <n-button
                 v-if="detailData.status === 'CONFIRMED'"
                 size="small"
@@ -988,6 +1070,18 @@ onMounted(async () => {
                   <FileCheck2 class="w-3.5 h-3.5" />
                 </template>
                 退单审核
+              </n-button>
+              <n-button
+                v-if="canForceCancel(detailData.status)"
+                size="small"
+                type="error"
+                secondary
+                @click="openForceCancelModalFromDetail(detailData)"
+              >
+                <template #icon>
+                  <XCircle class="w-3.5 h-3.5" />
+                </template>
+                强制取消并退款
               </n-button>
             </div>
           </div>
@@ -1569,6 +1663,17 @@ onMounted(async () => {
           </n-image-group>
         </div>
 
+        <!-- In-Service Pre-Check Abort Rejection Notice -->
+        <div
+          v-if="isAuditInService"
+          class="rounded-xl bg-[#FFFBEB] border border-[#F59E0B]/60 px-3.5 py-2.5 flex items-start gap-2 text-xs text-[#92400E] leading-relaxed"
+        >
+          <AlertCircle class="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
+          <span>
+            当前订单处于服务中（初检中止申请）：批准后将取消订单并全额退款；<strong>驳回申请后将退回洗护师重新核验并修订健康初检单</strong>。
+          </span>
+        </div>
+
         <!-- Admin Decision Note -->
         <n-form label-placement="top">
           <n-form-item label="门店审批备注（将同步通知宠物主）">
@@ -1614,6 +1719,105 @@ onMounted(async () => {
               <CheckCircle2 class="w-4 h-4" />
             </template>
             批准取消并全额退款
+          </n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <!-- Admin Force Cancel & Refund Modal -->
+    <n-modal
+      v-model:show="forceCancelModalOpen"
+      preset="card"
+      title="管理员强制取消并退款"
+      class="max-w-[94vw] sm:max-w-[540px]"
+      :bordered="false"
+      :mask-closable="false"
+    >
+      <div v-if="forceCancelContext" class="space-y-4">
+        <div class="p-3.5 rounded-xl bg-[#FAF9F6] border border-borderWarm grid grid-cols-2 gap-y-1.5 gap-x-4 text-xs">
+          <div>
+            <span class="text-[#6B7280]">订单号：</span>
+            <span class="font-semibold text-[#1F2937] tabular-nums">{{ forceCancelContext.orderNo }}</span>
+          </div>
+          <div>
+            <span class="text-[#6B7280]">宠物：</span>
+            <span class="font-semibold text-[#1F2937]">{{ forceCancelContext.petName }}</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[#6B7280]">当前状态：</span>
+            <n-tag
+              size="tiny"
+              round
+              :bordered="false"
+              :type="getEnumTagType(APPOINTMENT_STATUS_TAG_TYPES, forceCancelContext.status)"
+            >
+              {{ getEnumLabel(APPOINTMENT_STATUS_LABELS, forceCancelContext.status) }}
+            </n-tag>
+          </div>
+          <div>
+            <span class="text-[#6B7280]">订单金额：</span>
+            <span class="font-bold text-brand tabular-nums">
+              ¥{{ formatAmount(forceCancelContext.totalAmount) }}
+            </span>
+          </div>
+        </div>
+
+        <n-alert type="error" title="高危兜底操作确认" class="rounded-xl">
+          <div class="text-xs leading-relaxed">
+            强制取消后本单将立即变更为「已取消」并释放对应排班库存；
+            <template v-if="forceCancelContext.payStatus === 'PAID'">
+              订单已支付，将同步触发全额原路模拟退款并发送站内通知给宠物主与洗护师。
+            </template>
+            <template v-else>
+              未支付订单将直接关闭并通知相关方。
+            </template>
+          </div>
+        </n-alert>
+
+        <div>
+          <div class="text-xs font-medium text-[#6B7280] mb-2">快捷原因模板（点击填入）：</div>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="(tpl, idx) in FORCE_CANCEL_QUICK_REASONS"
+              :key="idx"
+              type="button"
+              class="text-left text-xs px-2.5 py-1 rounded-lg bg-[#FAF9F6] hover:bg-brand-surface/60 text-[#4B5563] hover:text-brand border border-borderWarm transition-colors cursor-pointer"
+              @click="forceCancelReason = tpl"
+            >
+              + {{ tpl.slice(0, 18) }}...
+            </button>
+          </div>
+        </div>
+
+        <n-form label-placement="top">
+          <n-form-item label="强制取消原因（必填，将同步留痕并通知相关方）" required>
+            <n-input
+              v-model:value="forceCancelReason"
+              type="textarea"
+              :rows="3"
+              maxlength="255"
+              show-count
+              placeholder="请详细说明管理员兜底强制取消的原因..."
+            />
+          </n-form-item>
+        </n-form>
+      </div>
+
+      <template #footer>
+        <div class="flex justify-end gap-2.5">
+          <n-button :disabled="forceCancelSubmitting" @click="forceCancelModalOpen = false">
+            取消
+          </n-button>
+          <n-button
+            type="error"
+            :disabled="!forceCancelReason.trim()"
+            :loading="forceCancelSubmitting"
+            @click="handleSubmitForceCancel"
+          >
+            <template #icon>
+              <XCircle class="w-4 h-4" />
+            </template>
+            确认强制取消并退款
           </n-button>
         </div>
       </template>

@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
     `status` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '状态：1正常 0禁用',
     `login_fail_count` INT NOT NULL DEFAULT 0 COMMENT '连续登录失败次数',
     `lock_until` DATETIME NULL DEFAULT NULL COMMENT '账号锁定截止时间',
+    `token_version` INT NOT NULL DEFAULT 1 COMMENT 'JWT会话版本号，改密/重置密码/登出时递增',
     `last_login_at` DATETIME NULL DEFAULT NULL COMMENT '最近登录时间',
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -98,8 +99,9 @@ CREATE TABLE IF NOT EXISTS `service_category` (
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除：0未删 1已删',
+    `active_name` VARCHAR(64) GENERATED ALWAYS AS (IF(`deleted` = 0, `name`, NULL)) STORED COMMENT '活跃态唯一分类名（软删后置NULL以允许重建同名分类）',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_category_name` (`name`)
+    UNIQUE KEY `uk_category_active_name` (`active_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='洗护服务分类表';
 
 -- 6. 洗护服务项目表

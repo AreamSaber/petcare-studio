@@ -3,6 +3,15 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.petcare.mapper.GroomerScheduleMapper">
 
+    <select id="selectByIdForUpdate" resultType="com.petcare.entity.GroomerSchedule">
+        SELECT id, groomer_id, work_date, start_time, end_time, break_start_time, break_end_time,
+               max_orders, status, remark, version, created_at, updated_at, deleted
+        FROM groomer_schedule
+        WHERE id = #{id}
+          AND deleted = 0
+        FOR UPDATE
+    </select>
+
     <select id="selectByGroomerAndDateForUpdate" resultType="com.petcare.entity.GroomerSchedule">
         SELECT id, groomer_id, work_date, start_time, end_time, break_start_time, break_end_time,
                max_orders, status, remark, version, created_at, updated_at, deleted
@@ -33,6 +42,28 @@
         WHERE groomer_id = #{groomerId}
           AND work_date = #{workDate}
         LIMIT 1
+    </select>
+
+    <select id="selectRawByGroomerAndDateForUpdate" resultType="com.petcare.entity.GroomerSchedule">
+        SELECT id, groomer_id, work_date, start_time, end_time, break_start_time, break_end_time,
+               max_orders, status, remark, version, created_at, updated_at, deleted
+        FROM groomer_schedule
+        WHERE groomer_id = #{groomerId}
+          AND work_date = #{workDate}
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <select id="selectRawByIdsOrderedForUpdate" resultType="com.petcare.entity.GroomerSchedule">
+        SELECT id, groomer_id, work_date, start_time, end_time, break_start_time, break_end_time,
+               max_orders, status, remark, version, created_at, updated_at, deleted
+        FROM groomer_schedule
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY id ASC
+        FOR UPDATE
     </select>
 
     <update id="restoreSchedule">

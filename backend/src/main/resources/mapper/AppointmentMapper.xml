@@ -15,9 +15,47 @@
           AND deleted = 0
           AND (
               status IN ('CONFIRMED', 'IN_SERVICE')
-              OR (status = 'PENDING_PAY' AND (expire_at IS NULL OR expire_at > NOW()))
+              OR (status = 'PENDING_PAY' AND (expire_at IS NULL OR expire_at &gt; NOW()))
           )
         ORDER BY start_time ASC
+    </select>
+
+    <select id="selectActiveByPetAndDate" resultType="com.petcare.entity.Appointment">
+        SELECT id, order_no, owner_id, pet_id, groomer_id, schedule_id, appointment_date,
+               start_time, end_time, total_duration_minutes, total_amount, status, service_stage,
+               pay_status, pay_time, expire_at, verify_code, owner_remark, reschedule_count,
+               cancel_request_status, cancel_reason, cancelled_at, completed_at, reviewed,
+               created_at, updated_at, deleted
+        FROM appointment
+        WHERE pet_id = #{petId}
+          AND appointment_date = #{appointmentDate}
+          AND deleted = 0
+          AND (
+              status IN ('CONFIRMED', 'IN_SERVICE')
+              OR (status = 'PENDING_PAY' AND (expire_at IS NULL OR expire_at &gt; NOW()))
+          )
+        ORDER BY start_time ASC
+    </select>
+
+    <select id="countActiveGroupedByGroomerAndDate" resultType="com.petcare.mapper.AppointmentMapper$GroomerDateOrderCount">
+        SELECT groomer_id,
+               appointment_date,
+               COUNT(*) AS order_count
+        FROM appointment
+        WHERE deleted = 0
+          AND appointment_date &gt;= #{startDate}
+          AND appointment_date &lt;= #{endDate}
+          AND (
+              status IN ('CONFIRMED', 'IN_SERVICE')
+              OR (status = 'PENDING_PAY' AND (expire_at IS NULL OR expire_at &gt; NOW()))
+          )
+        <if test="groomerIds != null and !groomerIds.isEmpty()">
+          AND groomer_id IN
+          <foreach collection="groomerIds" item="gid" open="(" separator="," close=")">
+              #{gid}
+          </foreach>
+        </if>
+        GROUP BY groomer_id, appointment_date
     </select>
 
     <select id="countActiveByPetId" resultType="long">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { useMessage } from 'naive-ui'
 import {
   ArrowRight,
   Clock,
@@ -11,6 +12,7 @@ import {
   Sparkles
 } from 'lucide-vue-next'
 import { listPublicServicesApi } from '@/api/public'
+import { useAuthStore } from '@/stores/auth'
 import { useBookingStore } from '@/stores/booking'
 import {
   APPLICABLE_SPECIES_LABELS,
@@ -24,6 +26,8 @@ import {
 import type { PublicService, ServiceCategory } from '@/types/models'
 
 const router = useRouter()
+const message = useMessage()
+const authStore = useAuthStore()
 const bookingStore = useBookingStore()
 
 const loading = ref(true)
@@ -140,8 +144,22 @@ function resetFilters(): void {
   fetchServices()
 }
 
+function guardOwnerBookingEntry(): boolean {
+  if (authStore.isLoggedIn && !authStore.isOwner) {
+    message.info('当前为洗护师/管理员账号，如需体验预约请切换宠物主账号')
+    return false
+  }
+  return true
+}
+
+function handleGoBooking(): void {
+  if (!guardOwnerBookingEntry()) return
+  router.push('/booking')
+}
+
 function handleQuickBook(service: PublicService): void {
   if (service.itemType === 'PACKAGE') {
+    if (!guardOwnerBookingEntry()) return
     bookingStore.setInitialSelection({ packageServiceId: service.id })
     router.push('/booking')
   } else {
@@ -171,7 +189,7 @@ onBeforeUnmount(() => {
         </p>
       </div>
       <div class="shrink-0">
-        <n-button type="primary" icon-placement="right" @click="router.push('/booking')">
+        <n-button type="primary" icon-placement="right" @click="handleGoBooking">
           <span>直接前往预约</span>
           <template #icon>
             <ArrowRight class="w-4 h-4" />

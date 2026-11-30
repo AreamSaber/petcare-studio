@@ -16,6 +16,7 @@ import {
 import {
   KeyRound,
   Lock,
+  LockOpen,
   RefreshCw,
   RotateCcw,
   Search,
@@ -61,6 +62,7 @@ const total = ref<number>(0)
 const page = ref<number>(1)
 const size = ref<number>(10)
 const togglingIds = ref<Set<number>>(new Set())
+const unlockingIds = ref<Set<number>>(new Set())
 
 const filters = reactive<{
   role: 'ALL' | UserRole
@@ -136,6 +138,18 @@ async function fetchUsers(): Promise<void> {
     })
     users.value = res.records ?? []
     total.value = res.total ?? 0
+    if (users.value.length === 0 && page.value > 1 && total.value > 0) {
+      page.value = Math.max(1, Math.ceil(total.value / size.value))
+      const retryRes = await pageAdminUsersApi({
+        role: filters.role === 'ALL' ? undefined : filters.role,
+        status: filters.status === -1 ? undefined : filters.status,
+        keyword: filters.keyword.trim() || undefined,
+        page: page.value,
+        size: size.value
+      })
+      users.value = retryRes.records ?? []
+      total.value = retryRes.total ?? 0
+    }
   } catch {
     // Handled globally by Axios interceptor
   } finally {
@@ -191,19 +205,42 @@ async function handleToggleStatus(row: AdminUserItem, nextEnabled: boolean): Pro
     const updated = await updateAdminUserStatusApi(row.id, {
       status: nextEnabled ? 1 : 0
     })
-    const idx = users.value.findIndex((item) => item.id === row.id)
-    if (idx >= 0) {
-      users.value[idx] = updated
-    }
     message.success(
       `账号「${row.nickname || row.username}」已${nextEnabled ? '启用（同时清除锁定状态）' : '停用'}`
     )
+    if (filters.status !== -1) {
+      await fetchUsers()
+    } else {
+      const idx = users.value.findIndex((item) => item.id === row.id)
+      if (idx >= 0) {
+        users.value[idx] = updated
+      }
+    }
   } catch {
     // Handled globally by Axios interceptor
   } finally {
     const doneSet = new Set(togglingIds.value)
     doneSet.delete(row.id)
     togglingIds.value = doneSet
+  }
+}
+
+async function handleUnlockUser(row: AdminUserItem): Promise<void> {
+  if (unlockingIds.value.has(row.id)) return
+  const nextSet = new Set(unlockingIds.value)
+  nextSet.add(row.id)
+  unlockingIds.value = nextSet
+
+  try {
+    await updateAdminUserStatusApi(row.id, { status: 1 })
+    message.success(`账号「${row.nickname || row.username}」已一键解锁并恢复正常登录`)
+    await fetchUsers()
+  } catch {
+    // Handled globally by Axios interceptor
+  } finally {
+    const doneSet = new Set(unlockingIds.value)
+    doneSet.delete(row.id)
+    unlockingIds.value = doneSet
   }
 }
 
@@ -265,7 +302,7 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: 'ID',
     key: 'id',
-    width: 60,
+    width: 56,
     render(row) {
       return h('span', { class: 'text-xs font-mono text-[#6B7280] tabular-nums' }, `#${row.id}`)
     }
@@ -273,7 +310,7 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: '用户信息',
     key: 'userInfo',
-    minWidth: 196,
+    minWidth: 174,
     render(row) {
       const isSelf = row.id === authStore.user?.id
       const initial = (row.nickname || row.username || 'U').slice(0, 1).toUpperCase()
@@ -307,7 +344,7 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: '手机号',
     key: 'phone',
-    width: 122,
+    width: 116,
     render(row) {
       return h('span', { class: 'text-sm text-[#374151] tabular-nums' }, row.phone || '-')
     }
@@ -315,7 +352,7 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: '系统角色',
     key: 'role',
-    width: 104,
+    width: 94,
     render(row) {
       return h(
         NTag,
@@ -332,7 +369,7 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: '账号状态',
     key: 'status',
-    width: 112,
+    width: 104,
     align: 'center',
     render(row) {
       const isSelf = row.id === authStore.user?.id
@@ -374,7 +411,7 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: '最近登录',
     key: 'lastLoginAt',
-    width: 138,
+    width: 128,
     render(row) {
       return h(
         'span',
@@ -386,7 +423,7 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: '注册时间',
     key: 'createdAt',
-    width: 138,
+    width: 128,
     render(row) {
       return h(
         'span',
@@ -398,22 +435,41 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: '操作',
     key: 'actions',
-    width: 112,
+    width: 186,
     fixed: 'right',
     render(row) {
-      return h(
-        NButton,
-        {
-          size: 'tiny',
-          secondary: true,
-          type: 'warning',
-          onClick: () => openResetPwdModal(row)
-        },
-        {
-          icon: () => h(KeyRound, { class: 'w-3.5 h-3.5' }),
-          default: () => '重置密码'
-        }
-      )
+      const locked = isAccountLocked(row)
+      return h('div', { class: 'flex items-center gap-1.5 flex-wrap' }, [
+        locked
+          ? h(
+              NButton,
+              {
+                size: 'tiny',
+                secondary: true,
+                type: 'primary',
+                loading: unlockingIds.value.has(row.id),
+                onClick: () => handleUnlockUser(row)
+              },
+              {
+                icon: () => h(LockOpen, { class: 'w-3 h-3' }),
+                default: () => '一键解锁'
+              }
+            )
+          : null,
+        h(
+          NButton,
+          {
+            size: 'tiny',
+            secondary: true,
+            type: 'warning',
+            onClick: () => openResetPwdModal(row)
+          },
+          {
+            icon: () => h(KeyRound, { class: 'w-3 h-3' }),
+            default: () => '重置密码'
+          }
+        )
+      ])
     }
   }
 ])

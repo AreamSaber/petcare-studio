@@ -466,7 +466,8 @@ public class ReviewAndAdminServiceImpl implements ReviewAndAdminService {
                 .eq(SysUser::getId, id)
                 .set(SysUser::getPasswordHash, passwordEncoder.encode(request.newPassword()))
                 .set(SysUser::getLoginFailCount, 0)
-                .set(SysUser::getLockUntil, null));
+                .set(SysUser::getLockUntil, null)
+                .setSql("token_version = COALESCE(token_version, 1) + 1"));
     }
 
     @Override

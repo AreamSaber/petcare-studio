@@ -231,7 +231,7 @@ const userDropdownOptions = computed<DropdownOption[]>(() => [
   }
 ])
 
-function handleUserDropdownSelect(key: string): void {
+async function handleUserDropdownSelect(key: string): Promise<void> {
   switch (key) {
     case 'profile':
       router.push('/profile')
@@ -240,7 +240,7 @@ function handleUserDropdownSelect(key: string): void {
       router.push('/home')
       break
     case 'logout':
-      authStore.logout()
+      await authStore.logout()
       router.push('/login')
       break
   }

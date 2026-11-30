@@ -1,25 +1,33 @@
 package com.petcare.aspect;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import com.petcare.common.util.SecurityUtils;
 import com.petcare.entity.SysOperationLog;
 import com.petcare.mapper.SysOperationLogMapper;
 import com.petcare.security.LoginUser;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.springframework.stereotype.Component;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
+import java.util.Locale;
 
 @Slf4j
 @Aspect
@@ -27,10 +35,12 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class OperationLogAspect {
 
-    private static final Pattern SENSITIVE_JSON_FIELD = Pattern.compile(
-            "\"([^\"]*(?:password|secret|token|hash)[^\"]*)\"\\s*:\\s*\"[^\"]*\"",
-            Pattern.CASE_INSENSITIVE
+    private static final List<String> SENSITIVE_KEY_WORDS = List.of(
+            "password", "secret", "token", "hash", "credential"
     );
+    private static final String MASK_VALUE = "***";
+    private static final int MAX_SUMMARY_LENGTH = 1000;
+    private static final int MAX_TEXT_NODE_LENGTH = 500;
 
     private final SysOperationLogMapper operationLogMapper;
     private final ObjectMapper objectMapper;
@@ -88,20 +98,74 @@ public class OperationLogAspect {
         List<Object> filtered = new ArrayList<>();
         for (Object arg : args) {
             if (arg == null
-                    || arg instanceof HttpServletRequest
-                    || arg instanceof HttpServletResponse
-                    || arg instanceof MultipartFile) {
+                    || arg instanceof ServletRequest
+                    || arg instanceof ServletResponse
+                    || arg instanceof MultipartFile
+                    || arg instanceof BindingResult
+                    || arg instanceof InputStream
+                    || arg instanceof OutputStream) {
                 continue;
             }
             filtered.add(arg);
         }
+        if (filtered.isEmpty()) {
+            return "{}";
+        }
         try {
-            String raw = objectMapper.writeValueAsString(filtered.size() == 1 ? filtered.get(0) : filtered);
-            String masked = SENSITIVE_JSON_FIELD.matcher(raw).replaceAll("\"$1\":\"***\"");
-            return truncate(masked, 1000);
+            Object target = filtered.size() == 1 ? filtered.get(0) : filtered;
+            String rawJson = objectMapper.writeValueAsString(target);
+            JsonNode tree = objectMapper.readTree(rawJson);
+            JsonNode sanitized = sanitizeNode(tree);
+            return truncate(objectMapper.writeValueAsString(sanitized), MAX_SUMMARY_LENGTH);
         } catch (Exception ex) {
             return "[unserializable]";
         }
+    }
+
+    private JsonNode sanitizeNode(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return node;
+        }
+        if (node.isObject()) {
+            ObjectNode obj = (ObjectNode) node;
+            List<String> fieldNames = new ArrayList<>();
+            obj.fieldNames().forEachRemaining(fieldNames::add);
+            for (String fieldName : fieldNames) {
+                if (isSensitiveKey(fieldName)) {
+                    obj.put(fieldName, MASK_VALUE);
+                } else {
+                    obj.set(fieldName, sanitizeNode(obj.get(fieldName)));
+                }
+            }
+            return obj;
+        }
+        if (node.isArray()) {
+            ArrayNode arr = (ArrayNode) node;
+            for (int i = 0; i < arr.size(); i++) {
+                arr.set(i, sanitizeNode(arr.get(i)));
+            }
+            return arr;
+        }
+        if (node.isTextual()) {
+            String value = node.asText();
+            if (value.length() > MAX_TEXT_NODE_LENGTH) {
+                return TextNode.valueOf(value.substring(0, MAX_TEXT_NODE_LENGTH) + "...(truncated)");
+            }
+        }
+        return node;
+    }
+
+    private boolean isSensitiveKey(String fieldName) {
+        if (fieldName == null) {
+            return false;
+        }
+        String lower = fieldName.toLowerCase(Locale.ROOT);
+        for (String keyword : SENSITIVE_KEY_WORDS) {
+            if (lower.contains(keyword)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String resolveClientIp(HttpServletRequest req) {

@@ -6,6 +6,7 @@ import com.petcare.common.api.Result;
 import com.petcare.dto.appointment.AppointmentDtos.AppointmentDetailVO;
 import com.petcare.dto.appointment.AppointmentDtos.AppointmentListVO;
 import com.petcare.dto.appointment.AppointmentDtos.CancelAuditRequest;
+import com.petcare.dto.appointment.AppointmentDtos.ForceCancelRequest;
 import com.petcare.dto.appointment.AppointmentDtos.ReassignRequest;
 import com.petcare.service.AppointmentService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,13 +41,15 @@ public class AdminAppointmentController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String cancelRequestStatus,
+            @RequestParam(required = false) String payStatus,
+            @RequestParam(required = false) String orderNo,
             @RequestParam(required = false) Long groomerId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size) {
         return Result.ok(appointmentService.pageAdminAppointments(
-                keyword, status, cancelRequestStatus, groomerId, startDate, endDate, page, size));
+                keyword, status, cancelRequestStatus, payStatus, orderNo, groomerId, startDate, endDate, page, size));
     }
 
     @Operation(summary = "查看预约订单详情")
@@ -71,5 +74,14 @@ public class AdminAppointmentController {
             @PathVariable Long id,
             @Valid @RequestBody CancelAuditRequest request) {
         return Result.ok(appointmentService.auditCancelRequest(id, request));
+    }
+
+    @Operation(summary = "管理员兜底强制取消预约（支持待支付/已确认/服务中订单）")
+    @AuditLog(module = "APPOINTMENT", action = "强制取消预约")
+    @PostMapping("/{id}/force-cancel")
+    public Result<AppointmentDetailVO> forceCancelByAdmin(
+            @PathVariable Long id,
+            @Valid @RequestBody ForceCancelRequest request) {
+        return Result.ok(appointmentService.forceCancelByAdmin(id, request));
     }
 }

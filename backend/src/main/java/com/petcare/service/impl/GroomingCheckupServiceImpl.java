@@ -51,6 +51,7 @@ import com.petcare.service.GroomingCheckupService;
 import com.petcare.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -161,11 +162,14 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public GroomerQueueItemVO checkIn(Long appointmentId, CheckInRequest request) {
         Appointment appointment = requireAssignedAppointment(appointmentId);
         if (!AppointmentStatus.CONFIRMED.name().equals(appointment.getStatus())) {
             throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "仅已确认待到店的预约单可执行核销到店");
+        }
+        if (CancelRequestStatus.PENDING.name().equals(appointment.getCancelRequestStatus())) {
+            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "该订单存在待审核退单申请，请先联系管理员处理后再核销");
         }
 
         String expectedCode = appointment.getVerifyCode();
@@ -177,10 +181,15 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
         String fromStatus = appointment.getStatus();
         String fromStage = appointment.getServiceStage();
 
-        appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+        int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
                 .eq(Appointment::getId, appointmentId)
+                .eq(Appointment::getStatus, AppointmentStatus.CONFIRMED.name())
+                .ne(Appointment::getCancelRequestStatus, CancelRequestStatus.PENDING.name())
                 .set(Appointment::getStatus, AppointmentStatus.IN_SERVICE.name())
                 .set(Appointment::getServiceStage, ServiceStage.CHECKED_IN.name()));
+        if (updated != 1) {
+            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更或存在待审核退单申请，请刷新后重试");
+        }
 
         appointment.setStatus(AppointmentStatus.IN_SERVICE.name());
         appointment.setServiceStage(ServiceStage.CHECKED_IN.name());
@@ -212,7 +221,7 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public GroomerQueueItemVO startCheckup(Long appointmentId) {
         Appointment appointment = requireAssignedAppointment(appointmentId);
         if (!AppointmentStatus.IN_SERVICE.name().equals(appointment.getStatus())
@@ -220,9 +229,14 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
             throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "当前订单未处于已到店状态，无法开始健康初检");
         }
 
-        appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+        int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
                 .eq(Appointment::getId, appointmentId)
+                .eq(Appointment::getStatus, AppointmentStatus.IN_SERVICE.name())
+                .eq(Appointment::getServiceStage, ServiceStage.CHECKED_IN.name())
                 .set(Appointment::getServiceStage, ServiceStage.PRE_CHECK.name()));
+        if (updated != 1) {
+            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+        }
 
         appointment.setServiceStage(ServiceStage.PRE_CHECK.name());
 
@@ -241,7 +255,7 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public CheckupSubmitVO submitCheckup(Long appointmentId, CheckupSubmitRequest request) {
         Appointment appointment = requireAssignedAppointment(appointmentId);
         if (!AppointmentStatus.IN_SERVICE.name().equals(appointment.getStatus())
@@ -253,8 +267,21 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
                 new LambdaQueryWrapper<GroomingCheckup>()
                         .eq(GroomingCheckup::getAppointmentId, appointmentId)
         );
+        GroomingCheckup existingCheckup = null;
+        boolean isRevision = false;
         if (existingCheckupCount != null && existingCheckupCount > 0) {
-            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "该订单已完成健康初检，请勿重复提交");
+            existingCheckup = groomingCheckupMapper.selectOne(
+                    new LambdaQueryWrapper<GroomingCheckup>()
+                            .eq(GroomingCheckup::getAppointmentId, appointmentId)
+                            .last("LIMIT 1")
+            );
+            boolean canRevise = existingCheckup != null
+                    && Integer.valueOf(0).equals(existingCheckup.getSuitableForGrooming())
+                    && CancelRequestStatus.REJECTED.name().equals(appointment.getCancelRequestStatus());
+            if (!canRevise) {
+                throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "该订单已完成健康初检，请勿重复提交");
+            }
+            isRevision = true;
         }
 
         // 强制安全护栏：必须明确勾选确认宠物禁忌标签
@@ -273,6 +300,8 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
         }
 
         boolean suitable = Boolean.TRUE.equals(request.suitableForGrooming());
+        boolean needFollowUp = hasAbnormality || !suitable;
+        String followUpStatus = needFollowUp ? FollowUpStatus.PENDING.name() : FollowUpStatus.NONE.name();
         List<String> photoUrls = request.photoUrls() == null
                 ? Collections.emptyList()
                 : request.photoUrls().stream()
@@ -284,26 +313,63 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
         LocalDate today = LocalDate.now();
         Long currentUserId = SecurityUtils.getCurrentUserId();
 
-        // 1. 持久化洗护前健康初检记录
-        GroomingCheckup checkup = new GroomingCheckup();
-        checkup.setAppointmentId(appointmentId);
-        checkup.setPetId(appointment.getPetId());
-        checkup.setGroomerId(appointment.getGroomerId());
-        checkup.setAlertConfirmed(1);
-        checkup.setAlertConfirmedAt(now);
-        checkup.setSkinStatus(request.skinStatus().name());
-        checkup.setEarStatus(request.earStatus().name());
-        checkup.setCoatStatus(request.coatStatus().name());
-        checkup.setMoodStatus(request.moodStatus().name());
-        checkup.setWeightKg(request.weightKg());
-        checkup.setHasAbnormality(hasAbnormality ? 1 : 0);
-        checkup.setSuitableForGrooming(suitable ? 1 : 0);
-        checkup.setFindings(findings);
-        checkup.setPhotoUrls(photoUrls);
-        checkup.setFollowUpStatus(hasAbnormality ? FollowUpStatus.PENDING.name() : FollowUpStatus.NONE.name());
-        groomingCheckupMapper.insert(checkup);
+        // 1. 持久化或修订洗护前健康初检记录（保留 uk_checkup_appt 唯一约束，修订直接覆盖原记录）
+        GroomingCheckup checkup;
+        BigDecimal previousWeightKg = null;
+        if (isRevision) {
+            checkup = existingCheckup;
+            previousWeightKg = existingCheckup.getWeightKg();
+            checkup.setAlertConfirmed(1);
+            checkup.setAlertConfirmedAt(now);
+            checkup.setSkinStatus(request.skinStatus().name());
+            checkup.setEarStatus(request.earStatus().name());
+            checkup.setCoatStatus(request.coatStatus().name());
+            checkup.setMoodStatus(request.moodStatus().name());
+            checkup.setWeightKg(request.weightKg());
+            checkup.setHasAbnormality(hasAbnormality ? 1 : 0);
+            checkup.setSuitableForGrooming(suitable ? 1 : 0);
+            checkup.setFindings(findings);
+            checkup.setPhotoUrls(photoUrls);
+            checkup.setFollowUpStatus(followUpStatus);
+            groomingCheckupMapper.updateById(checkup);
 
-        // 2. 原子同步写入宠物健康档案（洗护初检记录）
+            if (findings == null || request.weightKg() == null || !needFollowUp) {
+                LambdaUpdateWrapper<GroomingCheckup> clearWrapper = new LambdaUpdateWrapper<GroomingCheckup>()
+                        .eq(GroomingCheckup::getId, checkup.getId());
+                if (findings == null) {
+                    clearWrapper.set(GroomingCheckup::getFindings, null);
+                }
+                if (request.weightKg() == null) {
+                    clearWrapper.set(GroomingCheckup::getWeightKg, null);
+                }
+                if (!needFollowUp) {
+                    clearWrapper.set(GroomingCheckup::getFollowUpNote, null)
+                            .set(GroomingCheckup::getFollowedBy, null)
+                            .set(GroomingCheckup::getFollowedAt, null);
+                }
+                groomingCheckupMapper.update(null, clearWrapper);
+            }
+        } else {
+            checkup = new GroomingCheckup();
+            checkup.setAppointmentId(appointmentId);
+            checkup.setPetId(appointment.getPetId());
+            checkup.setGroomerId(appointment.getGroomerId());
+            checkup.setAlertConfirmed(1);
+            checkup.setAlertConfirmedAt(now);
+            checkup.setSkinStatus(request.skinStatus().name());
+            checkup.setEarStatus(request.earStatus().name());
+            checkup.setCoatStatus(request.coatStatus().name());
+            checkup.setMoodStatus(request.moodStatus().name());
+            checkup.setWeightKg(request.weightKg());
+            checkup.setHasAbnormality(hasAbnormality ? 1 : 0);
+            checkup.setSuitableForGrooming(suitable ? 1 : 0);
+            checkup.setFindings(findings);
+            checkup.setPhotoUrls(photoUrls);
+            checkup.setFollowUpStatus(followUpStatus);
+            groomingCheckupMapper.insert(checkup);
+        }
+
+        // 2. 原子同步写入或覆盖更新宠物健康档案（洗护初检记录）
         String summaryDetails = buildCheckupSummary(
                 request.skinStatus(),
                 request.earStatus(),
@@ -312,24 +378,95 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
                 suitable,
                 findings
         );
-        HealthRecord checkupHealthRecord = new HealthRecord();
-        checkupHealthRecord.setPetId(appointment.getPetId());
-        checkupHealthRecord.setRecordType(HealthRecordType.GROOMING_CHECK.name());
-        checkupHealthRecord.setTitle("门店洗护健康初检");
-        checkupHealthRecord.setRecordDate(today);
-        checkupHealthRecord.setInstitution(STUDIO_INSTITUTION);
-        checkupHealthRecord.setWeightKg(request.weightKg());
-        checkupHealthRecord.setIsAbnormal(hasAbnormality ? 1 : 0);
-        checkupHealthRecord.setDetails(summaryDetails);
-        checkupHealthRecord.setAttachmentUrls(photoUrls);
-        checkupHealthRecord.setSourceCheckupId(checkup.getId());
-        checkupHealthRecord.setCreatedBy(currentUserId);
-        checkupHealthRecord.setCreatedRole(UserRole.GROOMER.name());
-        healthRecordMapper.insert(checkupHealthRecord);
+        HealthRecord checkupHealthRecord = null;
+        if (isRevision) {
+            checkupHealthRecord = healthRecordMapper.selectOne(
+                    new LambdaQueryWrapper<HealthRecord>()
+                            .eq(HealthRecord::getSourceCheckupId, checkup.getId())
+                            .eq(HealthRecord::getRecordType, HealthRecordType.GROOMING_CHECK.name())
+                            .last("LIMIT 1")
+            );
+            if (checkupHealthRecord != null) {
+                checkupHealthRecord.setRecordDate(today);
+                checkupHealthRecord.setWeightKg(request.weightKg());
+                checkupHealthRecord.setIsAbnormal(needFollowUp ? 1 : 0);
+                checkupHealthRecord.setDetails(summaryDetails);
+                checkupHealthRecord.setAttachmentUrls(photoUrls);
+                healthRecordMapper.updateById(checkupHealthRecord);
+                if (request.weightKg() == null) {
+                    healthRecordMapper.update(null, new LambdaUpdateWrapper<HealthRecord>()
+                            .eq(HealthRecord::getId, checkupHealthRecord.getId())
+                            .set(HealthRecord::getWeightKg, null));
+                }
+            }
+        }
+        if (checkupHealthRecord == null) {
+            checkupHealthRecord = new HealthRecord();
+            checkupHealthRecord.setPetId(appointment.getPetId());
+            checkupHealthRecord.setRecordType(HealthRecordType.GROOMING_CHECK.name());
+            checkupHealthRecord.setTitle("门店洗护健康初检");
+            checkupHealthRecord.setRecordDate(today);
+            checkupHealthRecord.setInstitution(STUDIO_INSTITUTION);
+            checkupHealthRecord.setWeightKg(request.weightKg());
+            checkupHealthRecord.setIsAbnormal(needFollowUp ? 1 : 0);
+            checkupHealthRecord.setDetails(summaryDetails);
+            checkupHealthRecord.setAttachmentUrls(photoUrls);
+            checkupHealthRecord.setSourceCheckupId(checkup.getId());
+            checkupHealthRecord.setCreatedBy(currentUserId);
+            checkupHealthRecord.setCreatedRole(UserRole.GROOMER.name());
+            healthRecordMapper.insert(checkupHealthRecord);
+        }
 
-        // 3. 条件同步写入体重记录并刷新宠物最新体重
+        // 3. 条件同步写入或更新体重记录并刷新宠物最新体重（修订时避免重复插入同日初检体重记录）
         Long syncedWeightRecordId = null;
-        if (request.weightKg() != null) {
+        if (isRevision) {
+            HealthRecord existingWeightRecord = healthRecordMapper.selectOne(
+                    new LambdaQueryWrapper<HealthRecord>()
+                            .eq(HealthRecord::getSourceCheckupId, checkup.getId())
+                            .eq(HealthRecord::getRecordType, HealthRecordType.WEIGHT.name())
+                            .last("LIMIT 1")
+            );
+            if (request.weightKg() != null) {
+                boolean weightChanged = previousWeightKg == null
+                        || previousWeightKg.compareTo(request.weightKg()) != 0;
+                if (existingWeightRecord != null) {
+                    syncedWeightRecordId = existingWeightRecord.getId();
+                    boolean recordWeightChanged = existingWeightRecord.getWeightKg() == null
+                            || existingWeightRecord.getWeightKg().compareTo(request.weightKg()) != 0;
+                    if (weightChanged || recordWeightChanged) {
+                        healthRecordMapper.update(null, new LambdaUpdateWrapper<HealthRecord>()
+                                .eq(HealthRecord::getId, existingWeightRecord.getId())
+                                .set(HealthRecord::getRecordDate, today)
+                                .set(HealthRecord::getWeightKg, request.weightKg()));
+                        petMapper.update(null, new LambdaUpdateWrapper<Pet>()
+                                .eq(Pet::getId, appointment.getPetId())
+                                .set(Pet::getWeightKg, request.weightKg()));
+                    }
+                } else {
+                    HealthRecord weightRecord = new HealthRecord();
+                    weightRecord.setPetId(appointment.getPetId());
+                    weightRecord.setRecordType(HealthRecordType.WEIGHT.name());
+                    weightRecord.setTitle("门店洗护称重同步");
+                    weightRecord.setRecordDate(today);
+                    weightRecord.setInstitution(STUDIO_INSTITUTION);
+                    weightRecord.setWeightKg(request.weightKg());
+                    weightRecord.setIsAbnormal(0);
+                    weightRecord.setDetails("洗护前健康初检自动同步体重。");
+                    weightRecord.setAttachmentUrls(Collections.emptyList());
+                    weightRecord.setSourceCheckupId(checkup.getId());
+                    weightRecord.setCreatedBy(currentUserId);
+                    weightRecord.setCreatedRole(UserRole.GROOMER.name());
+                    healthRecordMapper.insert(weightRecord);
+                    syncedWeightRecordId = weightRecord.getId();
+
+                    petMapper.update(null, new LambdaUpdateWrapper<Pet>()
+                            .eq(Pet::getId, appointment.getPetId())
+                            .set(Pet::getWeightKg, request.weightKg()));
+                }
+            } else if (existingWeightRecord != null) {
+                syncedWeightRecordId = existingWeightRecord.getId();
+            }
+        } else if (request.weightKg() != null) {
             HealthRecord weightRecord = new HealthRecord();
             weightRecord.setPetId(appointment.getPetId());
             weightRecord.setRecordType(HealthRecordType.WEIGHT.name());
@@ -351,13 +488,72 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
                     .set(Pet::getWeightKg, request.weightKg()));
         }
 
-        // 4. 驱动订单阶段流转或挂起中止申请
+        // 4. 驱动订单阶段流转或挂起中止申请（CAS 防并发竞态）
         String nextServiceStage;
-        if (suitable) {
+        if (isRevision) {
+            if (suitable) {
+                nextServiceStage = ServiceStage.WASHING.name();
+                int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+                        .eq(Appointment::getId, appointmentId)
+                        .eq(Appointment::getStatus, AppointmentStatus.IN_SERVICE.name())
+                        .eq(Appointment::getServiceStage, ServiceStage.PRE_CHECK.name())
+                        .eq(Appointment::getCancelRequestStatus, CancelRequestStatus.REJECTED.name())
+                        .set(Appointment::getServiceStage, nextServiceStage)
+                        .set(Appointment::getCancelRequestStatus, CancelRequestStatus.NONE.name())
+                        .set(Appointment::getCancelReason, null));
+                if (updated != 1) {
+                    throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+                }
+                saveStageLog(
+                        appointmentId,
+                        AppointmentStatus.IN_SERVICE.name(),
+                        AppointmentStatus.IN_SERVICE.name(),
+                        ServiceStage.PRE_CHECK.name(),
+                        nextServiceStage,
+                        currentUserId,
+                        UserRole.GROOMER.name(),
+                        "洗护师修订初检单并确认适宜洗护，已重置中止状态并进入洗浴阶段"
+                );
+            } else {
+                nextServiceStage = ServiceStage.PRE_CHECK.name();
+                String abortDetail = findings != null ? findings : "洗护师评估暂不适宜洗护";
+                String cancelReason = truncate("健康初检不适宜洗护：" + abortDetail, 255);
+                int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+                        .eq(Appointment::getId, appointmentId)
+                        .eq(Appointment::getStatus, AppointmentStatus.IN_SERVICE.name())
+                        .eq(Appointment::getServiceStage, ServiceStage.PRE_CHECK.name())
+                        .eq(Appointment::getCancelRequestStatus, CancelRequestStatus.REJECTED.name())
+                        .set(Appointment::getCancelRequestStatus, CancelRequestStatus.PENDING.name())
+                        .set(Appointment::getCancelReason, cancelReason));
+                if (updated != 1) {
+                    throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+                }
+                saveStageLog(
+                        appointmentId,
+                        AppointmentStatus.IN_SERVICE.name(),
+                        AppointmentStatus.IN_SERVICE.name(),
+                        ServiceStage.PRE_CHECK.name(),
+                        nextServiceStage,
+                        currentUserId,
+                        UserRole.GROOMER.name(),
+                        truncate("洗护师修订初检单后仍判定不适宜洗护，已重新发起中止服务申请待管理员复审：" + abortDetail, 255)
+                );
+            }
+        } else if (suitable) {
             nextServiceStage = ServiceStage.WASHING.name();
-            appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+            int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
                     .eq(Appointment::getId, appointmentId)
+                    .eq(Appointment::getStatus, AppointmentStatus.IN_SERVICE.name())
+                    .eq(Appointment::getServiceStage, ServiceStage.PRE_CHECK.name())
                     .set(Appointment::getServiceStage, nextServiceStage));
+            if (updated != 1) {
+                Appointment latest = appointmentMapper.selectById(appointmentId);
+                if (latest == null
+                        || !AppointmentStatus.IN_SERVICE.name().equals(latest.getStatus())
+                        || !ServiceStage.PRE_CHECK.name().equals(latest.getServiceStage())) {
+                    throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+                }
+            }
             saveStageLog(
                     appointmentId,
                     AppointmentStatus.IN_SERVICE.name(),
@@ -372,10 +568,20 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
             nextServiceStage = ServiceStage.PRE_CHECK.name();
             String abortDetail = findings != null ? findings : "洗护师评估暂不适宜洗护";
             String cancelReason = truncate("健康初检不适宜洗护：" + abortDetail, 255);
-            appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+            int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
                     .eq(Appointment::getId, appointmentId)
+                    .eq(Appointment::getStatus, AppointmentStatus.IN_SERVICE.name())
+                    .eq(Appointment::getServiceStage, ServiceStage.PRE_CHECK.name())
                     .set(Appointment::getCancelRequestStatus, CancelRequestStatus.PENDING.name())
                     .set(Appointment::getCancelReason, cancelReason));
+            if (updated != 1) {
+                Appointment latest = appointmentMapper.selectById(appointmentId);
+                if (latest == null
+                        || !AppointmentStatus.IN_SERVICE.name().equals(latest.getStatus())
+                        || !ServiceStage.PRE_CHECK.name().equals(latest.getServiceStage())) {
+                    throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+                }
+            }
             saveStageLog(
                     appointmentId,
                     AppointmentStatus.IN_SERVICE.name(),
@@ -390,13 +596,14 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
 
         // 5. 异常或不宜洗护预警通知（宠物主 + 全体启用管理员）
         boolean alertDispatched = false;
-        if (hasAbnormality || !suitable) {
+        if (needFollowUp) {
             String petName = resolvePetName(appointment.getPetId());
             LoginUser currentUser = SecurityUtils.getCurrentUser();
             String groomerName = StringUtils.hasText(currentUser.getNickname())
                     ? currentUser.getNickname() : "洗护师";
             String alertDetail = findings != null ? findings : summaryDetails;
-            String dedupePrefix = "CHECKUP:" + checkup.getId();
+            String ownerDedupeKey = isRevision ? null : ("CHECKUP:" + checkup.getId() + ":OWNER");
+            String adminDedupePrefix = isRevision ? null : ("CHECKUP:" + checkup.getId());
 
             String ownerTitle = truncate(
                     suitable ? ("洗护初检发现健康提醒：" + petName) : ("洗护初检建议中止洗护：" + petName),
@@ -414,18 +621,22 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
                     ownerContent,
                     "CHECKUP",
                     checkup.getId(),
-                    dedupePrefix + ":OWNER"
+                    ownerDedupeKey
             );
 
             String adminTitle = truncate(
-                    suitable ? ("待跟进初检异常：" + petName) : ("初检不适宜洗护待退款审核：" + petName),
+                    suitable ? ("待跟进初检异常：" + petName)
+                            : (isRevision ? ("初检修订后仍不宜洗护待复审：" + petName)
+                            : ("初检不适宜洗护待退款审核：" + petName)),
                     120
             );
             String adminContent = truncate(
                     String.format("订单 %s（%s）洗护前初检%s（%s），请在健康异常台账或订单调度中及时跟进处理。",
                             appointment.getOrderNo(),
                             petName,
-                            suitable ? "发现健康异常" : "判定不适宜洗护并申请中止退款",
+                            suitable ? "发现健康异常"
+                                    : (isRevision ? "修订后仍判定不适宜洗护并再次申请中止退款复审"
+                                    : "判定不适宜洗护并申请中止退款"),
                             alertDetail),
                     500
             );
@@ -435,7 +646,7 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
                     adminContent,
                     "CHECKUP",
                     checkup.getId(),
-                    dedupePrefix
+                    adminDedupePrefix
             );
             alertDispatched = true;
         }
@@ -452,7 +663,7 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public GroomerQueueItemVO advanceStage(Long appointmentId, StageAdvanceRequest request) {
         Appointment appointment = requireAssignedAppointment(appointmentId);
         if (!AppointmentStatus.IN_SERVICE.name().equals(appointment.getStatus())) {
@@ -462,7 +673,7 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
         ServiceStage currentStage = parseServiceStage(appointment.getServiceStage());
         ServiceStage targetStage = request.targetStage();
 
-        // 针对 PRE_CHECK -> WASHING 给出精确安全拦截错误码
+        // 针对 PRE_CHECK -> WASHING 给出精确安全拦截错误码；若初检已通过则执行原子 CAS 推进
         if (currentStage == ServiceStage.PRE_CHECK && targetStage == ServiceStage.WASHING) {
             GroomingCheckup checkup = groomingCheckupMapper.selectOne(
                     new LambdaQueryWrapper<GroomingCheckup>()
@@ -475,7 +686,31 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
             if (!Integer.valueOf(1).equals(checkup.getSuitableForGrooming())) {
                 throw new BusinessException(ErrorCode.CHECKUP_UNSUITABLE_FOR_WASH);
             }
-            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "请通过初检提交完成阶段流转");
+            if (CancelRequestStatus.PENDING.name().equals(appointment.getCancelRequestStatus())) {
+                throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "该订单存在待审核中止申请，无法推进至洗浴阶段");
+            }
+            int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+                    .eq(Appointment::getId, appointmentId)
+                    .eq(Appointment::getStatus, AppointmentStatus.IN_SERVICE.name())
+                    .eq(Appointment::getServiceStage, currentStage.name())
+                    .ne(Appointment::getCancelRequestStatus, CancelRequestStatus.PENDING.name())
+                    .set(Appointment::getServiceStage, ServiceStage.WASHING.name()));
+            if (updated != 1) {
+                throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+            }
+            appointment.setServiceStage(ServiceStage.WASHING.name());
+            String preCheckNote = trimToNull(request.note());
+            saveStageLog(
+                    appointmentId,
+                    AppointmentStatus.IN_SERVICE.name(),
+                    AppointmentStatus.IN_SERVICE.name(),
+                    currentStage.name(),
+                    ServiceStage.WASHING.name(),
+                    SecurityUtils.getCurrentUserId(),
+                    UserRole.GROOMER.name(),
+                    truncate(preCheckNote != null ? preCheckNote : "初检已确认适宜洗护，进入洗浴阶段", 255)
+            );
+            return assembleQueueItems(List.of(appointment)).get(0);
         }
 
         boolean validTransition = (currentStage == ServiceStage.WASHING && targetStage == ServiceStage.GROOMING)
@@ -491,9 +726,14 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
         String petName = resolvePetName(appointment.getPetId());
 
         if (targetStage == ServiceStage.GROOMING) {
-            appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+            int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
                     .eq(Appointment::getId, appointmentId)
+                    .eq(Appointment::getStatus, AppointmentStatus.IN_SERVICE.name())
+                    .eq(Appointment::getServiceStage, currentStage.name())
                     .set(Appointment::getServiceStage, ServiceStage.GROOMING.name()));
+            if (updated != 1) {
+                throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+            }
             appointment.setServiceStage(ServiceStage.GROOMING.name());
 
             saveStageLog(
@@ -507,9 +747,14 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
                     truncate(note != null ? note : "洗浴完成，进入吹干造型阶段", 255)
             );
         } else if (targetStage == ServiceStage.READY_PICKUP) {
-            appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+            int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
                     .eq(Appointment::getId, appointmentId)
+                    .eq(Appointment::getStatus, AppointmentStatus.IN_SERVICE.name())
+                    .eq(Appointment::getServiceStage, currentStage.name())
                     .set(Appointment::getServiceStage, ServiceStage.READY_PICKUP.name()));
+            if (updated != 1) {
+                throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+            }
             appointment.setServiceStage(ServiceStage.READY_PICKUP.name());
 
             if (careAdvice != null) {
@@ -565,15 +810,21 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
             );
         } else {
             LocalDateTime now = LocalDateTime.now();
-            appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+            int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
                     .eq(Appointment::getId, appointmentId)
+                    .eq(Appointment::getStatus, AppointmentStatus.IN_SERVICE.name())
+                    .eq(Appointment::getServiceStage, currentStage.name())
                     .set(Appointment::getStatus, AppointmentStatus.COMPLETED.name())
                     .set(Appointment::getServiceStage, ServiceStage.FINISHED.name())
                     .set(Appointment::getCompletedAt, now));
+            if (updated != 1) {
+                throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+            }
             appointment.setStatus(AppointmentStatus.COMPLETED.name());
             appointment.setServiceStage(ServiceStage.FINISHED.name());
             appointment.setCompletedAt(now);
 
+            // 仅在订单 CAS 更新为 COMPLETED 成功后执行完单数自增，杜绝并发双击双倍累加
             groomerProfileMapper.update(null, new LambdaUpdateWrapper<GroomerProfile>()
                     .eq(GroomerProfile::getId, appointment.getGroomerId())
                     .setSql("completed_orders = completed_orders + 1"));
@@ -605,7 +856,7 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public GroomerQueueItemVO markNoShow(Long appointmentId) {
         Appointment appointment = appointmentMapper.selectById(appointmentId);
         if (appointment == null) {
@@ -633,10 +884,18 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
         String currentStage = StringUtils.hasText(appointment.getServiceStage())
                 ? appointment.getServiceStage() : ServiceStage.NONE.name();
 
-        appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+        int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
                 .eq(Appointment::getId, appointmentId)
-                .set(Appointment::getStatus, AppointmentStatus.NO_SHOW.name()));
+                .eq(Appointment::getStatus, AppointmentStatus.CONFIRMED.name())
+                .set(Appointment::getStatus, AppointmentStatus.NO_SHOW.name())
+                .setSql("cancel_request_status = CASE WHEN cancel_request_status = 'PENDING' THEN 'NONE' ELSE cancel_request_status END"));
+        if (updated != 1) {
+            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+        }
         appointment.setStatus(AppointmentStatus.NO_SHOW.name());
+        if (CancelRequestStatus.PENDING.name().equals(appointment.getCancelRequestStatus())) {
+            appointment.setCancelRequestStatus(CancelRequestStatus.NONE.name());
+        }
 
         saveStageLog(
                 appointmentId,
@@ -670,7 +929,9 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
         long safeSize = Math.min(Math.max(size, 1), 100);
 
         LambdaQueryWrapper<GroomingCheckup> wrapper = new LambdaQueryWrapper<GroomingCheckup>()
-                .eq(GroomingCheckup::getHasAbnormality, 1)
+                .and(w -> w.eq(GroomingCheckup::getHasAbnormality, 1)
+                        .or()
+                        .eq(GroomingCheckup::getSuitableForGrooming, 0))
                 .orderByDesc(GroomingCheckup::getCreatedAt, GroomingCheckup::getId);
 
         if (StringUtils.hasText(followUpStatus) && !"ALL".equalsIgnoreCase(followUpStatus.trim())) {

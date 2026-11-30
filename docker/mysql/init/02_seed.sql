@@ -16,7 +16,7 @@ INSERT INTO `sys_user` (`id`, `username`, `phone`, `password_hash`, `nickname`, 
 
 -- 2. 洗护师扩展档案（2 名）
 INSERT INTO `groomer_profile` (`id`, `user_id`, `employee_no`, `title`, `specialty_species`, `experience_years`, `bio`, `avg_rating`, `completed_orders`, `work_status`) VALUES
-(1, 2, 'G001', '首席犬猫美容师', 'ALL', 6, '国家高级宠物美容师认证，擅长猫咪低应激洗护与小型犬泰迪/比熊日系甜美造型，细致温柔。', 4.95, 128, 1),
+(1, 2, 'G001', '首席犬猫美容师', 'ALL', 6, '国家高级宠物美容师认证，擅长猫咪低应激洗护与小型犬泰迪/比熊日系甜美造型，细致温柔。', 5.00, 128, 1),
 (2, 3, 'G002', '资深犬类洗护师', 'DOG', 4, '专注中大型犬深度去浮毛与皮肤舒缓药浴，具备丰富的双层毛护理及应激安抚经验。', 4.88, 96, 1);
 
 -- 3. 宠物基础档案（3 只）
@@ -67,6 +67,8 @@ INSERT INTO `service_pricing` (`service_id`, `species`, `size_level`, `coat_type
 (1, 'CAT', 'SMALL',  'LONG',  118.00, 75, 1),
 (1, 'CAT', 'MEDIUM', 'SHORT', 108.00, 60, 1),
 (1, 'CAT', 'MEDIUM', 'LONG',  138.00, 90, 1),
+(1, 'CAT', 'LARGE',  'SHORT', 128.00, 90, 1),
+(1, 'CAT', 'LARGE',  'LONG',  168.00, 120, 1),
 -- 套餐 2：日系精致全身造型套餐 (DOG)
 (2, 'DOG', 'SMALL',  'SHORT', 158.00, 90,  1),
 (2, 'DOG', 'SMALL',  'LONG',  188.00, 120, 1),
@@ -85,35 +87,43 @@ INSERT INTO `service_pricing` (`service_id`, `species`, `size_level`, `coat_type
 (3, 'CAT', 'SMALL',  'LONG',  178.00, 90,  1),
 (3, 'CAT', 'MEDIUM', 'SHORT', 168.00, 75,  1),
 (3, 'CAT', 'MEDIUM', 'LONG',  198.00, 90,  1),
+(3, 'CAT', 'LARGE',  'SHORT', 198.00, 90,  1),
+(3, 'CAT', 'LARGE',  'LONG',  228.00, 120, 1),
 -- 套餐 4：猫咪专属零应激静音洗护 (CAT)
 (4, 'CAT', 'SMALL',  'SHORT', 118.00, 60,  1),
 (4, 'CAT', 'SMALL',  'LONG',  148.00, 90,  1),
 (4, 'CAT', 'MEDIUM', 'SHORT', 138.00, 75,  1),
 (4, 'CAT', 'MEDIUM', 'LONG',  168.00, 90,  1),
+(4, 'CAT', 'LARGE',  'SHORT', 158.00, 90,  1),
+(4, 'CAT', 'LARGE',  'LONG',  198.00, 120, 1),
 -- 加项 5：专业耳道深度清洁护理 (ALL)
 (5, 'DOG', 'SMALL',  'SHORT', 28.00, 15, 1), (5, 'DOG', 'SMALL',  'LONG', 28.00, 15, 1),
 (5, 'DOG', 'MEDIUM', 'SHORT', 32.00, 15, 1), (5, 'DOG', 'MEDIUM', 'LONG', 32.00, 15, 1),
 (5, 'DOG', 'LARGE',  'SHORT', 38.00, 15, 1), (5, 'DOG', 'LARGE',  'LONG', 38.00, 15, 1),
 (5, 'CAT', 'SMALL',  'SHORT', 28.00, 15, 1), (5, 'CAT', 'SMALL',  'LONG', 28.00, 15, 1),
 (5, 'CAT', 'MEDIUM', 'SHORT', 28.00, 15, 1), (5, 'CAT', 'MEDIUM', 'LONG', 28.00, 15, 1),
+(5, 'CAT', 'LARGE',  'SHORT', 32.00, 15, 1), (5, 'CAT', 'LARGE',  'LONG', 32.00, 15, 1),
 -- 加项 6：口腔清新洁牙护理 (ALL)
 (6, 'DOG', 'SMALL',  'SHORT', 30.00, 15, 1), (6, 'DOG', 'SMALL',  'LONG', 30.00, 15, 1),
 (6, 'DOG', 'MEDIUM', 'SHORT', 35.00, 15, 1), (6, 'DOG', 'MEDIUM', 'LONG', 35.00, 15, 1),
 (6, 'DOG', 'LARGE',  'SHORT', 40.00, 15, 1), (6, 'DOG', 'LARGE',  'LONG', 40.00, 15, 1),
 (6, 'CAT', 'SMALL',  'SHORT', 30.00, 15, 1), (6, 'CAT', 'SMALL',  'LONG', 30.00, 15, 1),
 (6, 'CAT', 'MEDIUM', 'SHORT', 30.00, 15, 1), (6, 'CAT', 'MEDIUM', 'LONG', 30.00, 15, 1),
+(6, 'CAT', 'LARGE',  'SHORT', 35.00, 15, 1), (6, 'CAT', 'LARGE',  'LONG', 35.00, 15, 1),
 -- 加项 7：轻度局部开结护理 (ALL)
 (7, 'DOG', 'SMALL',  'SHORT', 35.00, 15, 1), (7, 'DOG', 'SMALL',  'LONG', 45.00, 20, 1),
 (7, 'DOG', 'MEDIUM', 'SHORT', 45.00, 20, 1), (7, 'DOG', 'MEDIUM', 'LONG', 58.00, 30, 1),
 (7, 'DOG', 'LARGE',  'SHORT', 58.00, 25, 1), (7, 'DOG', 'LARGE',  'LONG', 78.00, 30, 1),
 (7, 'CAT', 'SMALL',  'SHORT', 35.00, 15, 1), (7, 'CAT', 'SMALL',  'LONG', 48.00, 20, 1),
 (7, 'CAT', 'MEDIUM', 'SHORT', 38.00, 15, 1), (7, 'CAT', 'MEDIUM', 'LONG', 55.00, 25, 1),
+(7, 'CAT', 'LARGE',  'SHORT', 48.00, 20, 1), (7, 'CAT', 'LARGE',  'LONG', 68.00, 30, 1),
 -- 加项 8：肉垫蜂蜡滋润修护 (ALL)
 (8, 'DOG', 'SMALL',  'SHORT', 25.00, 10, 1), (8, 'DOG', 'SMALL',  'LONG', 25.00, 10, 1),
 (8, 'DOG', 'MEDIUM', 'SHORT', 28.00, 10, 1), (8, 'DOG', 'MEDIUM', 'LONG', 28.00, 10, 1),
 (8, 'DOG', 'LARGE',  'SHORT', 32.00, 15, 1), (8, 'DOG', 'LARGE',  'LONG', 32.00, 15, 1),
 (8, 'CAT', 'SMALL',  'SHORT', 25.00, 10, 1), (8, 'CAT', 'SMALL',  'LONG', 25.00, 10, 1),
-(8, 'CAT', 'MEDIUM', 'SHORT', 25.00, 10, 1), (8, 'CAT', 'MEDIUM', 'LONG', 25.00, 10, 1);
+(8, 'CAT', 'MEDIUM', 'SHORT', 25.00, 10, 1), (8, 'CAT', 'MEDIUM', 'LONG', 25.00, 10, 1),
+(8, 'CAT', 'LARGE',  'SHORT', 28.00, 15, 1), (8, 'CAT', 'LARGE',  'LONG', 28.00, 15, 1);
 
 -- 8. 洗护师未来 14 天动态排班（2 人 × 14 天 = 28 条 + 1 条 5 天前历史排班用于演示已完成订单）
 INSERT INTO `groomer_schedule` (`id`, `groomer_id`, `work_date`, `start_time`, `end_time`, `break_start_time`, `break_end_time`, `max_orders`, `status`, `remark`) VALUES
@@ -183,7 +193,7 @@ INSERT INTO `appointment_stage_log` (`appointment_id`, `from_status`, `to_status
 (1001, 'IN_SERVICE', 'IN_SERVICE', 'GROOMING', 'READY_PICKUP', 2, 'GROOMER', '洗护完成，已发送接回通知'),
 (1001, 'IN_SERVICE', 'COMPLETED', 'READY_PICKUP', 'FINISHED', 2, 'GROOMER', '宠物主核对满意并安全接回'),
 (1002, NULL, 'PENDING_PAY', NULL, 'NONE', 4, 'OWNER', '创建洗护预约单'),
-(1002, 'PENDING_PAY', 'CONFIRMED', 'NONE', 'NONE', 4, 'OWNER', '模拟在线支付成功，生成核销码 882016');
+(1002, 'PENDING_PAY', 'CONFIRMED', 'NONE', 'NONE', 4, 'OWNER', '模拟在线支付成功，已签发到店核销码');
 
 -- 12. 洗护前健康初检演示记录（含 1 条异常记录用于管理员待跟进看板演示）
 INSERT INTO `grooming_checkup` (
@@ -233,15 +243,13 @@ INSERT INTO `health_record` (
 
 -- 16. 健康到期提醒任务（1 条即将到期 DUE_SOON + 1 条已逾期 OVERDUE）
 INSERT INTO `health_reminder` (`id`, `pet_id`, `owner_id`, `source_record_id`, `rule_id`, `record_type`, `title`, `due_date`, `advance_days`, `status`) VALUES
-(1, 101, 4, 808, 5, 'DEWORM_EXTERNAL', '糯米 - 体外驱虫滴剂/项圈即将到期', CURDATE() + INTERVAL 2 DAY, 3, 'DUE_SOON'),
-(2, 102, 4, 809, 3, 'VACCINE',         '汤圆 - 猫三联核心疫苗已逾期',     CURDATE() - INTERVAL 3 DAY, 7, 'OVERDUE');
+(1, 101, 4, 808, 5, 'DEWORM_EXTERNAL', '糯米 - 体外驱虫滴剂/项圈', CURDATE() + INTERVAL 2 DAY, 3, 'DUE_SOON'),
+(2, 102, 4, 809, 3, 'VACCINE',         '汤圆 - 猫三联核心疫苗',     CURDATE() - INTERVAL 3 DAY, 7, 'OVERDUE');
 
--- 17. 站内通知演示数据
+-- 17. 站内通知演示数据（健康到期提醒通知由后端启动恢复任务按统一 dedupe_key 幂等生成）
 INSERT INTO `sys_notification` (`user_id`, `category`, `title`, `content`, `biz_type`, `biz_id`, `is_read`, `dedupe_key`) VALUES
 (4, 'HEALTH_ALERT',    '洗护初检发现健康提醒：糯米', '洗护师林小暖在洗护前初检中发现糯米左耳道污垢偏多、耳后轻微打结，已同步记录至健康档案，请查看护理建议。', 'CHECKUP', 501, 0, 'SEED:CHECKUP:501:OWNER'),
-(1, 'HEALTH_ALERT',    '待跟进初检异常：糯米',       '订单 PC202611250001 初检标记异常（耳道污垢偏多），请在健康异常台账中安排回访跟进。', 'CHECKUP', 501, 0, 'SEED:CHECKUP:501:ADMIN'),
-(4, 'HEALTH_REMINDER', '糯米体外驱虫即将到期',       '距离糯米下次体外驱虫到期日还有 2 天，请及时执行并在健康档案登记。', 'PET_HEALTH', 101, 0, 'SEED:REMINDER:1:DUE_SOON'),
-(4, 'HEALTH_REMINDER', '汤圆猫三联疫苗已逾期',       '汤圆的猫三联年度加强针已逾期 3 天，请尽快预约接种。', 'PET_HEALTH', 102, 0, 'SEED:REMINDER:2:OVERDUE');
+(1, 'HEALTH_ALERT',    '待跟进初检异常：糯米',       '订单 PC202611250001 初检标记异常（耳道污垢偏多），请在健康异常台账中安排回访跟进。', 'CHECKUP', 501, 0, 'SEED:CHECKUP:501:ADMIN');
 
 -- 18. 首页轮播图与门店公告
 INSERT INTO `sys_banner_notice` (`content_type`, `title`, `image_url`, `content`, `link_url`, `is_pinned`, `sort_order`, `status`) VALUES

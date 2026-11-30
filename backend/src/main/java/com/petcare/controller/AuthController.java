@@ -40,4 +40,11 @@ public class AuthController {
     public Result<AuthTokenVO> refresh(@Valid @RequestBody RefreshTokenRequest request) {
         return Result.ok(authService.refresh(request));
     }
+
+    @Operation(summary = "退出登录并立即失效旧令牌")
+    @PostMapping("/logout")
+    public Result<Void> logout() {
+        authService.logout();
+        return Result.ok();
+    }
 }

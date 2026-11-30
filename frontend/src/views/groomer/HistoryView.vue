@@ -374,9 +374,9 @@ onMounted(() => {
                         size="tiny"
                         round
                         :bordered="false"
-                        type="error"
+                        :type="row.status === 'IN_SERVICE' ? 'error' : 'warning'"
                       >
-                        初检中止待审
+                        {{ row.status === 'IN_SERVICE' ? '初检中止待审' : '临期退单待审' }}
                       </n-tag>
                     </div>
                   </td>
@@ -491,6 +491,15 @@ onMounted(() => {
                     :type="getEnumTagType(SERVICE_STAGE_TAG_TYPES, row.serviceStage)"
                   >
                     {{ getEnumLabel(SERVICE_STAGE_LABELS, row.serviceStage) }}
+                  </n-tag>
+                  <n-tag
+                    v-if="row.cancelRequestStatus === 'PENDING'"
+                    size="tiny"
+                    round
+                    :bordered="false"
+                    :type="row.status === 'IN_SERVICE' ? 'error' : 'warning'"
+                  >
+                    {{ row.status === 'IN_SERVICE' ? '初检中止待审' : '临期退单待审' }}
                   </n-tag>
                 </div>
               </div>

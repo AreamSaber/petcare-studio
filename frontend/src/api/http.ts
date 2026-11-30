@@ -128,6 +128,7 @@ http.interceptors.response.use(
       reqUrl.includes('/auth/refresh') ||
       reqUrl.includes('/auth/login') ||
       reqUrl.includes('/auth/register') ||
+      reqUrl.includes('/auth/logout') ||
       Boolean(originalConfig?.skipAuthRefresh)
 
     // HTTP 401 single-flight refresh lock (never queues /auth/refresh itself)
