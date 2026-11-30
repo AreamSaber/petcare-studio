@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.petcare.mapper.AppointmentMapper">
+
+    <select id="selectActiveByGroomerAndDate" resultType="com.petcare.entity.Appointment">
+        SELECT id, order_no, owner_id, pet_id, groomer_id, schedule_id, appointment_date,
+               start_time, end_time, total_duration_minutes, total_amount, status, service_stage,
+               pay_status, pay_time, expire_at, verify_code, owner_remark, reschedule_count,
+               cancel_request_status, cancel_reason, cancelled_at, completed_at, reviewed,
+               created_at, updated_at, deleted
+        FROM appointment
+        WHERE groomer_id = #{groomerId}
+          AND appointment_date = #{appointmentDate}
+          AND deleted = 0
+          AND (
+              status IN ('CONFIRMED', 'IN_SERVICE')
+              OR (status = 'PENDING_PAY' AND (expire_at IS NULL OR expire_at > NOW()))
+          )
+        ORDER BY start_time ASC
+    </select>
+
+    <select id="countActiveByPetId" resultType="long">
+        SELECT COUNT(*)
+        FROM appointment
+        WHERE pet_id = #{petId}
+          AND deleted = 0
+          AND (
+              status IN ('CONFIRMED', 'IN_SERVICE')
+              OR (status = 'PENDING_PAY' AND (expire_at IS NULL OR expire_at > NOW()))
+          )
+    </select>
+
+    <select id="countByPetIdAndGroomerId" resultType="long">
+        SELECT COUNT(*)
+        FROM appointment
+        WHERE pet_id = #{petId}
+          AND groomer_id = #{groomerId}
+          AND deleted = 0
+    </select>
+
+</mapper>

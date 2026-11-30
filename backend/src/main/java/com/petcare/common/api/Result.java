@@ -30,4 +30,12 @@ public class Result<T> {
     public static <T> Result<T> fail(int code, String message) {
         return new Result<>(code, message, null, LocalDateTime.now());
     }
+
+    public static <T> Result<T> fail(ErrorCode errorCode) {
+        return new Result<>(errorCode.getCode(), errorCode.getDefaultMessage(), null, LocalDateTime.now());
+    }
+
+    public static <T> Result<T> fail(ErrorCode errorCode, String message) {
+        return new Result<>(errorCode.getCode(), message, null, LocalDateTime.now());
+    }
 }

@@ -10,7 +10,7 @@
 - 技术架构与详细设计规格说明书：[docs/SPEC.md](./docs/SPEC.md)
 - 分阶段研发计划与质量门禁：[docs/DEV_PLAN.md](./docs/DEV_PLAN.md)
   - [Phase 1：基础设施、MySQL 19 表与原生 Docker 骨架](./docs/phases/PHASE-01-infra-db-docker.md) ✅ (`Gate-1` 已通过)
-  - [Phase 2：后端核心底座、JWT/RBAC 鉴权、文件上传与主数据域](./docs/phases/PHASE-02-backend-core-auth-master.md)
+  - [Phase 2：后端核心底座、JWT/RBAC 鉴权、文件上传与主数据域](./docs/phases/PHASE-02-backend-core-auth-master.md) ✅ (`Gate-2` 已通过)
   - [Phase 3：后端核心业务闭环（并发预约、初检联动、健康提醒与看板）](./docs/phases/PHASE-03-backend-booking-checkup-health.md)
   - [Phase 4：前端工程底座、Naive UI 疗愈主题与宠物主端](./docs/phases/PHASE-04-frontend-core-owner.md)
   - [Phase 5：洗护师工作台与管理员后台](./docs/phases/PHASE-05-frontend-groomer-admin.md)
