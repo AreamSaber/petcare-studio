@@ -1,0 +1,27 @@
+# Local environment secrets
+.env
+.env.local
+.env.*.local
+
+# Backend build & IDE
+backend/target/
+backend/.mvn/timing.properties
+*.iml
+.idea/
+.vscode/
+*.log
+
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/.pnpm-store/
+.pnpm-store/
+
+# Local runtime uploads
+uploads/
+backend/uploads/
+
+# OS files
+.DS_Store
+Thumbs.db

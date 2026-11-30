@@ -1,0 +1,9 @@
+# Docker 运行环境覆盖配置
+app:
+  upload:
+    base-dir: ${UPLOAD_BASE_DIR:/app/uploads}
+
+logging:
+  level:
+    com.petcare: INFO
+    org.springframework.security: WARN
