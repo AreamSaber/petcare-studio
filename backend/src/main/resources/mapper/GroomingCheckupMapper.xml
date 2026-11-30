@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.petcare.mapper.GroomingCheckupMapper">
+
+    <resultMap id="GroomingCheckupResultMap" type="com.petcare.entity.GroomingCheckup">
+        <id column="id" property="id"/>
+        <result column="appointment_id" property="appointmentId"/>
+        <result column="pet_id" property="petId"/>
+        <result column="groomer_id" property="groomerId"/>
+        <result column="alert_confirmed" property="alertConfirmed"/>
+        <result column="alert_confirmed_at" property="alertConfirmedAt"/>
+        <result column="skin_status" property="skinStatus"/>
+        <result column="ear_status" property="earStatus"/>
+        <result column="coat_status" property="coatStatus"/>
+        <result column="mood_status" property="moodStatus"/>
+        <result column="weight_kg" property="weightKg"/>
+        <result column="has_abnormality" property="hasAbnormality"/>
+        <result column="suitable_for_grooming" property="suitableForGrooming"/>
+        <result column="findings" property="findings"/>
+        <result column="photo_urls" property="photoUrls"
+                typeHandler="com.petcare.common.typehandler.StringListTypeHandler"/>
+        <result column="care_advice" property="careAdvice"/>
+        <result column="follow_up_status" property="followUpStatus"/>
+        <result column="follow_up_note" property="followUpNote"/>
+        <result column="followed_by" property="followedBy"/>
+        <result column="followed_at" property="followedAt"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <select id="selectAbnormalCheckupPage" resultMap="GroomingCheckupResultMap">
+        SELECT c.id, c.appointment_id, c.pet_id, c.groomer_id, c.alert_confirmed, c.alert_confirmed_at,
+               c.skin_status, c.ear_status, c.coat_status, c.mood_status, c.weight_kg,
+               c.has_abnormality, c.suitable_for_grooming, c.findings, c.photo_urls, c.care_advice,
+               c.follow_up_status, c.follow_up_note, c.followed_by, c.followed_at,
+               c.created_at, c.updated_at, c.deleted
+        FROM grooming_checkup c
+        INNER JOIN appointment a ON a.id = c.appointment_id AND a.deleted = 0
+        INNER JOIN pet p ON p.id = c.pet_id AND p.deleted = 0
+        WHERE c.deleted = 0
+          AND (c.has_abnormality = 1 OR c.suitable_for_grooming = 0)
+        <if test="followUpStatus != null and followUpStatus != ''">
+          AND c.follow_up_status = #{followUpStatus}
+        </if>
+        ORDER BY CASE WHEN c.follow_up_status = 'PENDING' THEN 0 ELSE 1 END ASC,
+                 c.created_at DESC,
+                 c.id DESC
+    </select>
+
+</mapper>

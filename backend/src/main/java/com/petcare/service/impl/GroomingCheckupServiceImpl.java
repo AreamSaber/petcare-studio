@@ -2,6 +2,7 @@ package com.petcare.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.petcare.common.api.ErrorCode;
 import com.petcare.common.api.PageResult;
@@ -331,24 +332,24 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
             checkup.setFindings(findings);
             checkup.setPhotoUrls(photoUrls);
             checkup.setFollowUpStatus(followUpStatus);
+            checkup.setFollowUpNote(null);
+            checkup.setFollowedBy(null);
+            checkup.setFollowedAt(null);
             groomingCheckupMapper.updateById(checkup);
 
-            if (findings == null || request.weightKg() == null || !needFollowUp) {
-                LambdaUpdateWrapper<GroomingCheckup> clearWrapper = new LambdaUpdateWrapper<GroomingCheckup>()
-                        .eq(GroomingCheckup::getId, checkup.getId());
-                if (findings == null) {
-                    clearWrapper.set(GroomingCheckup::getFindings, null);
-                }
-                if (request.weightKg() == null) {
-                    clearWrapper.set(GroomingCheckup::getWeightKg, null);
-                }
-                if (!needFollowUp) {
-                    clearWrapper.set(GroomingCheckup::getFollowUpNote, null)
-                            .set(GroomingCheckup::getFollowedBy, null)
-                            .set(GroomingCheckup::getFollowedAt, null);
-                }
-                groomingCheckupMapper.update(null, clearWrapper);
+            // 修订重检时 followUpStatus 已重置（PENDING/NONE），统一清空历史跟进三字段及可置空标量字段
+            LambdaUpdateWrapper<GroomingCheckup> clearWrapper = new LambdaUpdateWrapper<GroomingCheckup>()
+                    .eq(GroomingCheckup::getId, checkup.getId())
+                    .set(GroomingCheckup::getFollowUpNote, null)
+                    .set(GroomingCheckup::getFollowedBy, null)
+                    .set(GroomingCheckup::getFollowedAt, null);
+            if (findings == null) {
+                clearWrapper.set(GroomingCheckup::getFindings, null);
             }
+            if (request.weightKg() == null) {
+                clearWrapper.set(GroomingCheckup::getWeightKg, null);
+            }
+            groomingCheckupMapper.update(null, clearWrapper);
         } else {
             checkup = new GroomingCheckup();
             checkup.setAppointmentId(appointmentId);
@@ -464,7 +465,22 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
                             .set(Pet::getWeightKg, request.weightKg()));
                 }
             } else if (existingWeightRecord != null) {
-                syncedWeightRecordId = existingWeightRecord.getId();
+                healthRecordMapper.deleteById(existingWeightRecord.getId());
+                HealthRecord latestWeight = healthRecordMapper.selectOne(
+                        new LambdaQueryWrapper<HealthRecord>()
+                                .eq(HealthRecord::getPetId, appointment.getPetId())
+                                .eq(HealthRecord::getRecordType, HealthRecordType.WEIGHT.name())
+                                .isNotNull(HealthRecord::getWeightKg)
+                                .ne(HealthRecord::getId, existingWeightRecord.getId())
+                                .orderByDesc(HealthRecord::getRecordDate, HealthRecord::getId)
+                                .last("LIMIT 1")
+                );
+                if (latestWeight != null) {
+                    petMapper.update(null, new LambdaUpdateWrapper<Pet>()
+                            .eq(Pet::getId, appointment.getPetId())
+                            .set(Pet::getWeightKg, latestWeight.getWeightKg()));
+                }
+                syncedWeightRecordId = null;
             }
         } else if (request.weightKg() != null) {
             HealthRecord weightRecord = new HealthRecord();
@@ -872,6 +888,9 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
         if (!AppointmentStatus.CONFIRMED.name().equals(appointment.getStatus())) {
             throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "仅已确认待到店的预约单可标记爽约");
         }
+        if (CancelRequestStatus.PENDING.name().equals(appointment.getCancelRequestStatus())) {
+            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "该订单存在待审核退单申请，请先等待门店管理员审批");
+        }
 
         LocalDateTime noShowThreshold = LocalDateTime.of(
                 appointment.getAppointmentDate(),
@@ -887,15 +906,12 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
         int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
                 .eq(Appointment::getId, appointmentId)
                 .eq(Appointment::getStatus, AppointmentStatus.CONFIRMED.name())
-                .set(Appointment::getStatus, AppointmentStatus.NO_SHOW.name())
-                .setSql("cancel_request_status = CASE WHEN cancel_request_status = 'PENDING' THEN 'NONE' ELSE cancel_request_status END"));
+                .ne(Appointment::getCancelRequestStatus, CancelRequestStatus.PENDING.name())
+                .set(Appointment::getStatus, AppointmentStatus.NO_SHOW.name()));
         if (updated != 1) {
-            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更或存在待审核退单申请，请刷新后重试");
         }
         appointment.setStatus(AppointmentStatus.NO_SHOW.name());
-        if (CancelRequestStatus.PENDING.name().equals(appointment.getCancelRequestStatus())) {
-            appointment.setCancelRequestStatus(CancelRequestStatus.NONE.name());
-        }
 
         saveStageLog(
                 appointmentId,
@@ -928,17 +944,15 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
         long safePage = Math.max(page, 1);
         long safeSize = Math.min(Math.max(size, 1), 100);
 
-        LambdaQueryWrapper<GroomingCheckup> wrapper = new LambdaQueryWrapper<GroomingCheckup>()
-                .and(w -> w.eq(GroomingCheckup::getHasAbnormality, 1)
-                        .or()
-                        .eq(GroomingCheckup::getSuitableForGrooming, 0))
-                .orderByDesc(GroomingCheckup::getCreatedAt, GroomingCheckup::getId);
+        String normalizedFollowUpStatus = (StringUtils.hasText(followUpStatus)
+                && !"ALL".equalsIgnoreCase(followUpStatus.trim()))
+                ? followUpStatus.trim().toUpperCase()
+                : null;
 
-        if (StringUtils.hasText(followUpStatus) && !"ALL".equalsIgnoreCase(followUpStatus.trim())) {
-            wrapper.eq(GroomingCheckup::getFollowUpStatus, followUpStatus.trim().toUpperCase());
-        }
-
-        Page<GroomingCheckup> mpPage = groomingCheckupMapper.selectPage(new Page<>(safePage, safeSize), wrapper);
+        IPage<GroomingCheckup> mpPage = groomingCheckupMapper.selectAbnormalCheckupPage(
+                new Page<>(safePage, safeSize),
+                normalizedFollowUpStatus
+        );
         List<AbnormalCheckupVO> records = assembleAbnormalCheckups(mpPage.getRecords());
         return PageResult.of(records, mpPage.getTotal(), mpPage.getCurrent(), mpPage.getSize());
     }
@@ -1024,8 +1038,13 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
                 : sysUserMapper.selectBatchIds(ownerIds).stream()
                 .collect(Collectors.toMap(SysUser::getId, Function.identity(), (a, b) -> a));
 
-        Map<Long, Pet> petMap = petIds.isEmpty() ? Collections.emptyMap()
-                : petMapper.selectBatchIds(petIds).stream()
+        List<Pet> pets = petIds.isEmpty() ? Collections.emptyList()
+                : petMapper.selectBatchIdsIncludeDeleted(petIds);
+        if ((pets == null || pets.isEmpty()) && !petIds.isEmpty()) {
+            pets = petMapper.selectBatchIds(petIds);
+        }
+        Map<Long, Pet> petMap = pets == null ? Collections.emptyMap()
+                : pets.stream()
                 .collect(Collectors.toMap(Pet::getId, Function.identity(), (a, b) -> a));
 
         Map<Long, List<PetAlertTag>> liveAlertTagsByPet = petIds.isEmpty() ? Collections.emptyMap()
@@ -1068,7 +1087,7 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
                     owner != null ? owner.getNickname() : null,
                     owner != null ? maskPhone(owner.getPhone()) : null,
                     appt.getPetId(),
-                    pet != null ? pet.getName() : null,
+                    pet != null && StringUtils.hasText(pet.getName()) ? pet.getName() : "已删除宠物",
                     pet != null ? pet.getSpecies() : null,
                     pet != null ? pet.getBreed() : null,
                     pet != null ? pet.getSizeLevel() : null,
@@ -1103,8 +1122,13 @@ public class GroomingCheckupServiceImpl implements GroomingCheckupService {
         Map<Long, Appointment> apptMap = appointmentIds.isEmpty() ? Collections.emptyMap()
                 : appointmentMapper.selectBatchIds(appointmentIds).stream()
                 .collect(Collectors.toMap(Appointment::getId, Function.identity(), (a, b) -> a));
-        Map<Long, Pet> petMap = petIds.isEmpty() ? Collections.emptyMap()
-                : petMapper.selectBatchIds(petIds).stream()
+        List<Pet> pets = petIds.isEmpty() ? Collections.emptyList()
+                : petMapper.selectBatchIdsIncludeDeleted(petIds);
+        if ((pets == null || pets.isEmpty()) && !petIds.isEmpty()) {
+            pets = petMapper.selectBatchIds(petIds);
+        }
+        Map<Long, Pet> petMap = pets == null ? Collections.emptyMap()
+                : pets.stream()
                 .collect(Collectors.toMap(Pet::getId, Function.identity(), (a, b) -> a));
         Map<Long, GroomerProfile> groomerMap = groomerIds.isEmpty() ? Collections.emptyMap()
                 : groomerProfileMapper.selectBatchIds(groomerIds).stream()

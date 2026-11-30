@@ -176,8 +176,23 @@ public final class AppointmentDtos {
             String sizeLevel,
             String coatType,
             String avatarUrl,
-            String remark
+            String remark,
+            boolean deleted
     ) {
+        public AppointmentPetInfoVO(
+                Long id,
+                String name,
+                String species,
+                String breed,
+                String gender,
+                BigDecimal weightKg,
+                String sizeLevel,
+                String coatType,
+                String avatarUrl,
+                String remark
+        ) {
+            this(id, name, species, breed, gender, weightKg, sizeLevel, coatType, avatarUrl, remark, false);
+        }
     }
 
     public record AppointmentGroomerInfoVO(

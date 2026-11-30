@@ -80,6 +80,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -525,28 +526,72 @@ public class AppointmentServiceImpl implements AppointmentService {
     @Override
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public AppointmentDetailVO mockPay(Long id) {
-        Appointment appt = requireAppointment(id);
-        SecurityUtils.assertOwnerOrAdmin(appt.getOwnerId());
+        Appointment initialAppt = requireAppointment(id);
+        SecurityUtils.assertOwnerOrAdmin(initialAppt.getOwnerId());
 
-        if (!AppointmentStatus.PENDING_PAY.name().equals(appt.getStatus())) {
+        if (!AppointmentStatus.PENDING_PAY.name().equals(initialAppt.getStatus())) {
             throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "当前订单状态不允许支付");
+        }
+
+        // Strict lock order matching createAppointment / reschedule:
+        // 1) groomer_schedule anchor row -> 2) pet row
+        GroomerSchedule schedule = initialAppt.getScheduleId() != null
+                ? groomerScheduleMapper.selectByIdForUpdate(initialAppt.getScheduleId())
+                : null;
+        if (schedule == null) {
+            schedule = groomerScheduleMapper.selectByGroomerAndDateForUpdate(
+                    initialAppt.getGroomerId(), initialAppt.getAppointmentDate());
+        }
+        Pet lockedPet = petMapper.selectByIdForUpdate(initialAppt.getPetId());
+
+        // Re-read latest appointment state after acquiring row locks
+        Appointment appt = requireAppointment(id);
+        if (!AppointmentStatus.PENDING_PAY.name().equals(appt.getStatus())) {
+            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单已超时取消或状态已变更，请重新预约");
         }
 
         LocalDateTime now = LocalDateTime.now();
         if (appt.getExpireAt() != null && !appt.getExpireAt().isAfter(now)) {
             throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单已超时取消，请重新预约");
         }
+        if (lockedPet == null) {
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "宠物档案不存在");
+        }
+        if (schedule == null || !ScheduleStatus.WORKING.name().equals(schedule.getStatus())) {
+            throw new BusinessException(ErrorCode.APPT_SLOT_CONFLICT, "该洗护师当日未排班或非接单状态");
+        }
+        validateWithinScheduleAndNoBreak(schedule, appt.getStartTime(), appt.getEndTime());
+
+        List<Appointment> rawActiveOrders = appointmentMapper.selectActiveByGroomerAndDate(
+                appt.getGroomerId(), appt.getAppointmentDate());
+        long otherActiveCount = rawActiveOrders == null ? 0L : rawActiveOrders.stream()
+                .filter(a -> !id.equals(a.getId()))
+                .count();
+        if (schedule.getMaxOrders() != null && otherActiveCount >= schedule.getMaxOrders()) {
+            throw new BusinessException(ErrorCode.APPT_SLOT_CONFLICT, "该洗护师当日预约已满");
+        }
+
+        if (appointmentMapper.countGroomerOverlap(
+                appt.getGroomerId(), appt.getAppointmentDate(), appt.getStartTime(), appt.getEndTime(), id) > 0) {
+            throw new BusinessException(ErrorCode.APPT_SLOT_CONFLICT);
+        }
+
+        if (appointmentMapper.countPetOverlap(
+                appt.getPetId(), appt.getAppointmentDate(), appt.getStartTime(), appt.getEndTime(), id) > 0) {
+            throw new BusinessException(ErrorCode.PET_TIME_CONFLICT);
+        }
 
         String verifyCode = OrderNoGenerator.nextVerifyCode();
         int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
                 .eq(Appointment::getId, id)
                 .eq(Appointment::getStatus, AppointmentStatus.PENDING_PAY.name())
+                .apply("(expire_at IS NULL OR expire_at > NOW())")
                 .set(Appointment::getStatus, AppointmentStatus.CONFIRMED.name())
                 .set(Appointment::getPayStatus, PayStatus.PAID.name())
                 .set(Appointment::getPayTime, now)
                 .set(Appointment::getVerifyCode, verifyCode));
-        if (updated == 0) {
-            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
+        if (updated != 1) {
+            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单已超时取消或状态已变更，请重新预约");
         }
 
         writeStageLog(
@@ -560,8 +605,7 @@ public class AppointmentServiceImpl implements AppointmentService {
                 "模拟在线支付成功，已签发到店核销码"
         );
 
-        Pet pet = petMapper.selectById(appt.getPetId());
-        String petName = pet != null ? pet.getName() : "爱宠";
+        String petName = StringUtils.hasText(lockedPet.getName()) ? lockedPet.getName() : "爱宠";
         String timeDesc = formatDateTimeSlot(appt.getAppointmentDate(), appt.getStartTime(), appt.getEndTime());
 
         notificationService.send(
@@ -911,6 +955,9 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (!AppointmentStatus.CONFIRMED.name().equals(initialAppt.getStatus())) {
             throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "仅已确认的预约订单支持改派洗护师");
         }
+        if (CancelRequestStatus.PENDING.name().equals(initialAppt.getCancelRequestStatus())) {
+            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "该订单存在待审核退单申请，请先完成审批后再改派洗护师");
+        }
         if (request.targetGroomerId().equals(initialAppt.getGroomerId())) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "目标洗护师与当前洗护师相同");
         }
@@ -946,6 +993,9 @@ public class AppointmentServiceImpl implements AppointmentService {
                 || !Objects.equals(initialAppt.getScheduleId(), appt.getScheduleId())) {
             throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更，请刷新后重试");
         }
+        if (CancelRequestStatus.PENDING.name().equals(appt.getCancelRequestStatus())) {
+            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "该订单存在待审核退单申请，请先完成审批后再改派洗护师");
+        }
 
         validateWithinScheduleAndNoBreak(targetSchedule, appt.getStartTime(), appt.getEndTime());
 
@@ -969,10 +1019,15 @@ public class AppointmentServiceImpl implements AppointmentService {
         String oldGroomerName = oldGroomerUser != null ? oldGroomerUser.getNickname() : ("#" + appt.getGroomerId());
         String newGroomerName = targetGroomerUser != null ? targetGroomerUser.getNickname() : ("#" + targetGroomer.getId());
 
-        appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
+        int updated = appointmentMapper.update(null, new LambdaUpdateWrapper<Appointment>()
                 .eq(Appointment::getId, id)
+                .eq(Appointment::getStatus, AppointmentStatus.CONFIRMED.name())
+                .ne(Appointment::getCancelRequestStatus, CancelRequestStatus.PENDING.name())
                 .set(Appointment::getGroomerId, request.targetGroomerId())
                 .set(Appointment::getScheduleId, targetSchedule.getId()));
+        if (updated != 1) {
+            throw new BusinessException(ErrorCode.APPT_INVALID_TRANSITION, "订单状态已变更或存在待审核退单申请，请刷新后重试");
+        }
 
         String remark = trimToNull(request.note());
         String logNote = "管理员改派洗护师：" + oldGroomerName + " -> " + newGroomerName
@@ -1547,8 +1602,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         Set<Long> groomerIds = appointments.stream().map(Appointment::getGroomerId).collect(Collectors.toSet());
         Set<Long> ownerIds = appointments.stream().map(Appointment::getOwnerId).collect(Collectors.toSet());
 
-        Map<Long, Pet> petMap = petMapper.selectBatchIds(petIds).stream()
-                .collect(Collectors.toMap(Pet::getId, Function.identity()));
+        Map<Long, Pet> petMap = findPetsByIdsIncludeDeleted(petIds);
         Map<Long, GroomerProfile> groomerMap = groomerProfileMapper.selectBatchIds(groomerIds).stream()
                 .collect(Collectors.toMap(GroomerProfile::getId, Function.identity()));
 
@@ -1585,7 +1639,7 @@ public class AppointmentServiceImpl implements AppointmentService {
                     owner != null ? owner.getNickname() : null,
                     owner != null ? owner.getPhone() : null,
                     appt.getPetId(),
-                    pet != null ? pet.getName() : null,
+                    pet != null && StringUtils.hasText(pet.getName()) ? pet.getName() : "已删除宠物",
                     pet != null ? pet.getSpecies() : null,
                     pet != null ? pet.getBreed() : null,
                     pet != null ? pet.getAvatarUrl() : null,
@@ -1616,7 +1670,7 @@ public class AppointmentServiceImpl implements AppointmentService {
 
     private AppointmentDetailVO buildAppointmentDetail(Appointment appt) {
         SysUser owner = sysUserMapper.selectById(appt.getOwnerId());
-        Pet pet = petMapper.selectById(appt.getPetId());
+        Pet pet = findPetIncludeDeleted(appt.getPetId());
         GroomerProfile groomer = groomerProfileMapper.selectById(appt.getGroomerId());
         SysUser groomerUser = groomer != null ? sysUserMapper.selectById(groomer.getUserId()) : null;
 
@@ -1695,7 +1749,8 @@ public class AppointmentServiceImpl implements AppointmentService {
                 pet.getSizeLevel(),
                 pet.getCoatType(),
                 pet.getAvatarUrl(),
-                pet.getRemark()
+                pet.getRemark(),
+                Integer.valueOf(1).equals(pet.getDeleted())
         );
 
         AppointmentGroomerInfoVO groomerInfo = groomer == null ? null : new AppointmentGroomerInfoVO(
@@ -1770,6 +1825,31 @@ public class AppointmentServiceImpl implements AppointmentService {
                 canSelfCancel,
                 canSelfReschedule
         );
+    }
+
+    private Pet findPetIncludeDeleted(Long petId) {
+        if (petId == null) {
+            return null;
+        }
+        Pet pet = petMapper.selectByIdIncludeDeleted(petId);
+        if (pet == null) {
+            pet = petMapper.selectById(petId);
+        }
+        return pet;
+    }
+
+    private Map<Long, Pet> findPetsByIdsIncludeDeleted(Collection<Long> petIds) {
+        if (petIds == null || petIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Pet> pets = petMapper.selectBatchIdsIncludeDeleted(petIds);
+        if (pets == null || pets.isEmpty()) {
+            pets = petMapper.selectBatchIds(petIds);
+        }
+        if (pets == null || pets.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return pets.stream().collect(Collectors.toMap(Pet::getId, Function.identity(), (a, b) -> a));
     }
 
     private AppointmentItemVO toItemVO(AppointmentItem item) {

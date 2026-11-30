@@ -7,6 +7,7 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -27,6 +28,8 @@ public class PetSaveRequest {
     @Size(max = 64, message = "品种不能超过 64 字")
     private String breed;
 
+    @Pattern(regexp = "^$|^(?i)(MALE|FEMALE|UNKNOWN)$", message = "宠物性别仅支持 MALE、FEMALE 或 UNKNOWN")
+    @Size(max = 16, message = "宠物性别格式不正确")
     private String gender;
     private LocalDate birthday;
 

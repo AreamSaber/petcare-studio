@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   NButton,
   NTag,
+  NTooltip,
   useMessage,
   type DataTableColumns,
   type SelectOption
@@ -311,7 +312,10 @@ const reassignGroomerOptions = computed<SelectOption[]>(() => {
     .filter((g) => g.workStatus === 1 && (!ctx || g.id !== ctx.currentGroomerId))
     .map((g) => {
       const compatible =
-        !ctx || g.specialtySpecies === 'ALL' || g.specialtySpecies === ctx.petSpecies
+        !ctx ||
+        !ctx.petSpecies ||
+        g.specialtySpecies === 'ALL' ||
+        g.specialtySpecies === ctx.petSpecies
       const speciesLabel = getEnumLabel(APPLICABLE_SPECIES_LABELS, g.specialtySpecies)
       return {
         label: compatible
@@ -324,14 +328,18 @@ const reassignGroomerOptions = computed<SelectOption[]>(() => {
 })
 
 function openReassignModalFromRow(row: AppointmentListItem): void {
+  if (row.cancelRequestStatus === 'PENDING') {
+    message.warning('存在待审退单，请先审批后再操作改派')
+    return
+  }
   reassignContext.value = {
     id: row.id,
     orderNo: row.orderNo,
     appointmentDate: row.appointmentDate,
     startTime: row.startTime,
     endTime: row.endTime,
-    petName: row.petName,
-    petSpecies: row.petSpecies,
+    petName: row.petName || '已删除宠物',
+    petSpecies: row.petSpecies || '',
     currentGroomerId: row.groomerId,
     currentGroomerNickname: row.groomerNickname
   }
@@ -341,14 +349,18 @@ function openReassignModalFromRow(row: AppointmentListItem): void {
 }
 
 function openReassignModalFromDetail(detail: AppointmentDetail): void {
+  if (detail.cancelRequestStatus === 'PENDING') {
+    message.warning('存在待审退单，请先审批后再操作改派')
+    return
+  }
   reassignContext.value = {
     id: detail.id,
     orderNo: detail.orderNo,
     appointmentDate: detail.appointmentDate,
     startTime: detail.startTime,
     endTime: detail.endTime,
-    petName: detail.petInfo?.name || '爱宠',
-    petSpecies: detail.petInfo?.species || 'DOG',
+    petName: detail.petInfo?.name || '已删除宠物',
+    petSpecies: detail.petInfo?.species || '',
     currentGroomerId: detail.groomerId,
     currentGroomerNickname: detail.groomerInfo?.nickname || `#${detail.groomerId}`
   }
@@ -410,7 +422,7 @@ async function openAuditModalFromRow(row: AppointmentListItem): Promise<void> {
   auditDetail.value = null
   auditFallbackSummary.value = {
     orderNo: row.orderNo,
-    petName: row.petName,
+    petName: row.petName || '已删除宠物',
     status: row.status,
     cancelReason: row.cancelReason,
     totalAmount: row.totalAmount,
@@ -433,7 +445,7 @@ function openAuditModalFromDetail(detail: AppointmentDetail): void {
   auditDetail.value = detail
   auditFallbackSummary.value = {
     orderNo: detail.orderNo,
-    petName: detail.petInfo?.name || '爱宠',
+    petName: detail.petInfo?.name || '已删除宠物',
     status: detail.status,
     cancelReason: detail.cancelReason,
     totalAmount: detail.totalAmount,
@@ -501,7 +513,7 @@ function openForceCancelModalFromRow(row: AppointmentListItem): void {
   forceCancelContext.value = {
     id: row.id,
     orderNo: row.orderNo,
-    petName: row.petName,
+    petName: row.petName || '已删除宠物',
     status: row.status,
     payStatus: row.payStatus,
     totalAmount: row.totalAmount
@@ -514,7 +526,7 @@ function openForceCancelModalFromDetail(detail: AppointmentDetail): void {
   forceCancelContext.value = {
     id: detail.id,
     orderNo: detail.orderNo,
-    petName: detail.petInfo?.name || '爱宠',
+    petName: detail.petInfo?.name || '已删除宠物',
     status: detail.status,
     payStatus: detail.payStatus,
     totalAmount: detail.totalAmount
@@ -603,7 +615,7 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
             },
             [h(row.petSpecies === 'DOG' ? Dog : Cat, { class: 'w-3.5 h-3.5' })]
           ),
-          h('span', { class: 'text-sm font-semibold text-[#1F2937]' }, row.petName),
+          h('span', { class: 'text-sm font-semibold text-[#1F2937]' }, row.petName || '已删除宠物'),
           h('span', { class: 'text-xs text-[#6B7280] truncate max-w-[72px]' }, row.petBreed || '')
         ]),
         h('div', { class: 'flex items-center gap-1.5 text-xs text-[#6B7280]' }, [
@@ -722,6 +734,22 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
     width: 150,
     fixed: 'right',
     render(row) {
+      const hasPendingCancel = row.cancelRequestStatus === 'PENDING'
+      const reassignBtn =
+        row.status === 'CONFIRMED'
+          ? h(
+              NButton,
+              {
+                size: 'tiny',
+                secondary: true,
+                type: 'primary',
+                disabled: hasPendingCancel,
+                onClick: () => openReassignModalFromRow(row)
+              },
+              { default: () => '改派' }
+            )
+          : null
+
       return h('div', { class: 'flex items-center gap-1 flex-wrap' }, [
         h(
           NButton,
@@ -736,19 +764,19 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
             default: () => '详情'
           }
         ),
-        row.status === 'CONFIRMED'
-          ? h(
-              NButton,
-              {
-                size: 'tiny',
-                secondary: true,
-                type: 'primary',
-                onClick: () => openReassignModalFromRow(row)
-              },
-              { default: () => '改派' }
-            )
+        reassignBtn
+          ? hasPendingCancel
+            ? h(
+                NTooltip,
+                { trigger: 'hover', placement: 'top' },
+                {
+                  trigger: () => h('span', { class: 'inline-flex' }, [reassignBtn]),
+                  default: () => '存在待审退单，请先审批'
+                }
+              )
+            : reassignBtn
           : null,
-        row.cancelRequestStatus === 'PENDING'
+        hasPendingCancel
           ? h(
               NButton,
               {
@@ -1048,18 +1076,29 @@ onUnmounted(() => {
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              <n-button
+              <n-tooltip
                 v-if="detailData.status === 'CONFIRMED'"
-                size="small"
-                type="primary"
-                secondary
-                @click="openReassignModalFromDetail(detailData)"
+                :disabled="detailData.cancelRequestStatus !== 'PENDING'"
+                trigger="hover"
               >
-                <template #icon>
-                  <ArrowLeftRight class="w-3.5 h-3.5" />
+                <template #trigger>
+                  <span class="inline-flex">
+                    <n-button
+                      size="small"
+                      type="primary"
+                      secondary
+                      :disabled="detailData.cancelRequestStatus === 'PENDING'"
+                      @click="openReassignModalFromDetail(detailData)"
+                    >
+                      <template #icon>
+                        <ArrowLeftRight class="w-3.5 h-3.5" />
+                      </template>
+                      改派洗护师
+                    </n-button>
+                  </span>
                 </template>
-                改派洗护师
-              </n-button>
+                存在待审退单，请先审批
+              </n-tooltip>
               <n-button
                 v-if="detailData.cancelRequestStatus === 'PENDING'"
                 size="small"
@@ -1111,7 +1150,7 @@ onUnmounted(() => {
             <div class="flex items-center justify-between gap-2">
               <div class="text-sm font-bold text-[#1F2937]">下单时宠物禁忌标签快照</div>
               <n-button
-                v-if="detailData.petId"
+                v-if="detailData.petId && detailData.petInfo && !detailData.petInfo.deleted"
                 text
                 size="tiny"
                 type="primary"
@@ -1122,6 +1161,15 @@ onUnmounted(() => {
                   <ExternalLink class="w-3 h-3" />
                 </template>
               </n-button>
+              <n-tag
+                v-else-if="!detailData.petInfo || detailData.petInfo.deleted"
+                size="tiny"
+                round
+                :bordered="false"
+                type="default"
+              >
+                档案已删除
+              </n-tag>
             </div>
             <PetAlertBadges
               v-if="detailData.alertTagsSnapshot && detailData.alertTagsSnapshot.length > 0"
@@ -1137,19 +1185,28 @@ onUnmounted(() => {
             <div class="p-4 rounded-2xl bg-white border border-borderWarm space-y-2 text-xs">
               <div class="text-sm font-bold text-[#1F2937] mb-2">宠物与主人信息</div>
               <div class="flex justify-between gap-2">
-                <span class="text-[#6B7280]">宠物档案</span>
-                <span class="font-semibold text-[#1F2937]">
-                  {{ detailData.petInfo?.name || '-' }}
+                <span class="text-[#6B7280] shrink-0">宠物档案</span>
+                <span class="font-semibold text-[#1F2937] text-right inline-flex flex-wrap items-center justify-end gap-1">
+                  <span>{{ detailData.petInfo?.name || '已删除宠物' }}</span>
                   <span v-if="detailData.petInfo" class="font-normal text-[#6B7280]">
-                    ({{ PET_SPECIES_LABELS[detailData.petInfo.species] }} · {{ detailData.petInfo.breed }})
+                    ({{ getEnumLabel(PET_SPECIES_LABELS, detailData.petInfo.species) }} · {{ detailData.petInfo.breed }})
                   </span>
+                  <n-tag
+                    v-if="!detailData.petInfo || detailData.petInfo.deleted"
+                    size="tiny"
+                    round
+                    :bordered="false"
+                    type="default"
+                  >
+                    档案已删除
+                  </n-tag>
                 </span>
               </div>
               <div v-if="detailData.petInfo" class="flex justify-between gap-2">
                 <span class="text-[#6B7280]">体型 / 毛长 / 体重</span>
                 <span class="text-[#374151] tabular-nums">
-                  {{ PET_SIZE_SHORT_LABELS[detailData.petInfo.sizeLevel] }} ·
-                  {{ COAT_TYPE_LABELS[detailData.petInfo.coatType] }} ·
+                  {{ getEnumLabel(PET_SIZE_SHORT_LABELS, detailData.petInfo.sizeLevel) }} ·
+                  {{ getEnumLabel(COAT_TYPE_LABELS, detailData.petInfo.coatType) }} ·
                   {{ detailData.petInfo.weightKg }}kg
                 </span>
               </div>
@@ -1262,7 +1319,7 @@ onUnmounted(() => {
                   {{ detailData.checkup.suitableForGrooming ? '适合继续洗护' : '不建议洗护（已触发中止）' }}
                 </n-tag>
                 <n-tag
-                  v-if="detailData.checkup.hasAbnormality"
+                  v-if="detailData.checkup.followUpStatus && detailData.checkup.followUpStatus !== 'NONE'"
                   size="small"
                   round
                   :bordered="false"
@@ -1333,7 +1390,7 @@ onUnmounted(() => {
                 <span class="text-[#6B7280]">洗护后护理建议：</span>
                 <span>{{ detailData.checkup.careAdvice }}</span>
               </div>
-              <div v-if="detailData.checkup.followUpNote">
+              <div v-if="detailData.checkup.followUpStatus === 'FOLLOWED' && detailData.checkup.followUpNote">
                 <span class="text-[#6B7280]">门店跟进记录：</span>
                 <span>{{ detailData.checkup.followUpNote }}</span>
                 <span v-if="detailData.checkup.followedAt" class="text-[#9CA3AF] ml-1 tabular-nums">
@@ -1537,7 +1594,7 @@ onUnmounted(() => {
           <div>
             <span class="text-[#6B7280]">宠物：</span>
             <span class="font-semibold text-[#1F2937]">
-              {{ auditDetail?.petInfo?.name || auditFallbackSummary?.petName }}
+              {{ auditDetail?.petInfo?.name || auditFallbackSummary?.petName || '已删除宠物' }}
             </span>
           </div>
           <div>

@@ -40,6 +40,6 @@ export function updateMeApi(payload: UpdateProfilePayload): Promise<UserProfile>
   return httpPut<UserProfile>('/users/me', payload)
 }
 
-export function changePasswordApi(payload: ChangePasswordPayload): Promise<void> {
-  return httpPut<void>('/users/me/password', payload)
+export function changePasswordApi(payload: ChangePasswordPayload): Promise<AuthToken> {
+  return httpPut<AuthToken>('/users/me/password', payload)
 }

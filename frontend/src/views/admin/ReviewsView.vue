@@ -139,19 +139,21 @@ async function fetchReviews(): Promise<void> {
     })
     reviews.value = res.records ?? []
     total.value = res.total ?? 0
-    if (reviews.value.length === 0 && page.value > 1 && total.value > 0) {
-      page.value = Math.max(1, Math.ceil(total.value / size.value))
-      const retryRes = await pageAdminReviewsApi({
-        groomerId: filters.groomerId ?? undefined,
-        visible: filters.visible === -1 ? undefined : filters.visible,
-        minRating: filters.minRating > 0 ? filters.minRating : undefined,
-        replied: repliedParam,
-        keyword: filters.keyword.trim() || undefined,
-        page: page.value,
-        size: size.value
-      })
-      reviews.value = retryRes.records ?? []
-      total.value = retryRes.total ?? 0
+    if (reviews.value.length === 0 && page.value > 1) {
+      page.value = total.value > 0 ? Math.max(1, Math.ceil(total.value / size.value)) : 1
+      if (total.value > 0) {
+        const retryRes = await pageAdminReviewsApi({
+          groomerId: filters.groomerId ?? undefined,
+          visible: filters.visible === -1 ? undefined : filters.visible,
+          minRating: filters.minRating > 0 ? filters.minRating : undefined,
+          replied: repliedParam,
+          keyword: filters.keyword.trim() || undefined,
+          page: page.value,
+          size: size.value
+        })
+        reviews.value = retryRes.records ?? []
+        total.value = retryRes.total ?? 0
+      }
     }
   } catch {
     // Handled globally by Axios interceptor
@@ -261,12 +263,19 @@ async function handleSubmitReply(): Promise<void> {
     const updated = await replyAdminReviewApi(activeReview.value.id, {
       merchantReply: replyForm.merchantReply.trim()
     })
-    const idx = reviews.value.findIndex((item) => item.id === updated.id)
-    if (idx >= 0) {
-      reviews.value[idx] = updated
-    }
     message.success('门店官方回复已发布')
     replyModalOpen.value = false
+    if (filters.replied === 'UNREPLIED') {
+      if (reviews.value.length <= 1 && page.value > 1) {
+        page.value -= 1
+      }
+      await fetchReviews()
+    } else {
+      const idx = reviews.value.findIndex((item) => item.id === updated.id)
+      if (idx >= 0) {
+        reviews.value[idx] = updated
+      }
+    }
   } catch {
     // Handled globally by Axios interceptor
   } finally {

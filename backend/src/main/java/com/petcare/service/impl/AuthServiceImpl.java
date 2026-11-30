@@ -168,7 +168,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void changePassword(ChangePasswordRequest request) {
+    public AuthTokenVO changePassword(ChangePasswordRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
         SysUser user = sysUserMapper.selectById(userId);
         if (user == null) {
@@ -177,10 +177,21 @@ public class AuthServiceImpl implements AuthService {
         if (!passwordEncoder.matches(request.getOldPassword(), user.getPasswordHash())) {
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS, "原密码不正确");
         }
+        int expectedNextVersion = (user.getTokenVersion() == null ? 1 : user.getTokenVersion()) + 1;
         sysUserMapper.update(null, new LambdaUpdateWrapper<SysUser>()
                 .eq(SysUser::getId, userId)
                 .set(SysUser::getPasswordHash, passwordEncoder.encode(request.getNewPassword()))
                 .setSql("token_version = COALESCE(token_version, 1) + 1"));
+
+        SysUser updated = sysUserMapper.selectById(userId);
+        if (updated == null) {
+            updated = user;
+        }
+        int currentVersion = updated.getTokenVersion() == null ? 1 : updated.getTokenVersion();
+        if (currentVersion < expectedNextVersion) {
+            updated.setTokenVersion(expectedNextVersion);
+        }
+        return issueTokens(updated);
     }
 
     @Override

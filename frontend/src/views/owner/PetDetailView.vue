@@ -662,11 +662,22 @@ async function handleSavePetInfo(): Promise<void> {
     pet.value = updated
     message.success('宠物基础信息已更新')
     petModalOpen.value = false
-    listActiveReminderRulesApi(updated.species)
-      .then((list) => {
-        reminderRules.value = list
-      })
-      .catch(() => {})
+    await Promise.all([
+      fetchWeightTrend(),
+      fetchTimeline(),
+      listActiveReminderRulesApi(updated.species)
+        .then((list) => {
+          reminderRules.value = list
+        })
+        .catch(() => {})
+    ])
+    if (timelineType.value !== 'ALL') {
+      getHealthTimelineApi(updated.id, { page: 1, size: 1 })
+        .then((res) => {
+          allRecordsCount.value = res.total
+        })
+        .catch(() => {})
+    }
   } catch {
     // Handled by interceptor
   } finally {

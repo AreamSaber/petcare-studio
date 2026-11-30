@@ -359,6 +359,7 @@ export interface AppointmentPetInfo {
   coatType: CoatType
   avatarUrl: string | null
   remark: string | null
+  deleted?: boolean
 }
 
 export interface AppointmentGroomerInfo {
@@ -412,9 +413,9 @@ export interface AppointmentListItem {
   ownerNickname: string | null
   ownerPhone: string | null
   petId: number
-  petName: string
-  petSpecies: PetSpecies
-  petBreed: string
+  petName: string | null
+  petSpecies: PetSpecies | null
+  petBreed: string | null
   petAvatarUrl: string | null
   groomerId: number
   groomerNickname: string

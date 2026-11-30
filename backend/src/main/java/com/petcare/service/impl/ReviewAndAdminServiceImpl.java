@@ -462,6 +462,10 @@ public class ReviewAndAdminServiceImpl implements ReviewAndAdminService {
         if (user == null) {
             throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "用户账号不存在");
         }
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        if (currentUserId.equals(id)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "请前往个人设置页面修改当前登录账号密码");
+        }
         sysUserMapper.update(null, new LambdaUpdateWrapper<SysUser>()
                 .eq(SysUser::getId, id)
                 .set(SysUser::getPasswordHash, passwordEncoder.encode(request.newPassword()))
@@ -550,9 +554,13 @@ public class ReviewAndAdminServiceImpl implements ReviewAndAdminService {
                 .map(Appointment::getPetId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<Long, Pet> petMap = petIds.isEmpty() ? Collections.emptyMap()
-                : petMapper.selectBatchIds(petIds).stream()
-                        .collect(Collectors.toMap(Pet::getId, Function.identity()));
+        List<Pet> pets = petIds.isEmpty() ? Collections.emptyList()
+                : petMapper.selectBatchIdsIncludeDeleted(petIds);
+        if ((pets == null || pets.isEmpty()) && !petIds.isEmpty()) {
+            pets = petMapper.selectBatchIds(petIds);
+        }
+        Map<Long, Pet> petMap = pets == null ? Collections.emptyMap()
+                : pets.stream().collect(Collectors.toMap(Pet::getId, Function.identity(), (a, b) -> a));
 
         return reviews.stream().map(r -> {
             SysUser owner = userMap.get(r.getOwnerId());
@@ -569,7 +577,7 @@ public class ReviewAndAdminServiceImpl implements ReviewAndAdminService {
                     owner != null ? owner.getNickname() : null,
                     owner != null ? owner.getAvatarUrl() : null,
                     pet != null ? pet.getId() : (appt != null ? appt.getPetId() : null),
-                    pet != null ? pet.getName() : null,
+                    pet != null ? pet.getName() : (appt != null ? "已删除宠物" : null),
                     pet != null ? pet.getBreed() : null,
                     r.getGroomerId(),
                     groomerUser != null ? groomerUser.getNickname() : null,

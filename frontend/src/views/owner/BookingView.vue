@@ -95,7 +95,7 @@ let slotsRequestSeq = 0
 const dateChips = computed<DateChip[]>(() => {
   const today = dayjs().startOf('day')
   const list: DateChip[] = []
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i <= 14; i++) {
     const d = today.add(i, 'day')
     const dayLabel = i === 0 ? '今天' : i === 1 ? '明天' : WEEKDAY_NAMES[d.day()]
     list.push({
@@ -505,19 +505,26 @@ onMounted(async () => {
     pets.value = petList
     allServices.value = servicesRes.services ?? []
 
-    // Honor pre-selection from bookingStore or route query
-    const queryPetId = route.query.petId ? Number(route.query.petId) : null
-    const queryServiceId = route.query.serviceId ? Number(route.query.serviceId) : null
-    const queryGroomerId = route.query.groomerId ? Number(route.query.groomerId) : null
+    // Honor pre-selection: explicit route query takes precedence over residual bookingStore state
+    const parseQueryId = (val: unknown): number | null => {
+      if (val === undefined || val === null || val === '') return null
+      const num = Number(Array.isArray(val) ? val[0] : val)
+      return Number.isInteger(num) && num > 0 ? num : null
+    }
 
-    const initPetId = bookingStore.petId ?? queryPetId
-    const rawInitPkgId = bookingStore.packageServiceId ?? queryServiceId
+    const queryPetId = parseQueryId(route.query.petId)
+    const queryServiceId = parseQueryId(route.query.serviceId)
+    const queryGroomerId = parseQueryId(route.query.groomerId)
+
+    const initPetId = queryPetId ?? bookingStore.petId
+    const rawInitPkgId = queryServiceId ?? bookingStore.packageServiceId
     const initPkgId = rawInitPkgId && !Number.isNaN(rawInitPkgId) ? rawInitPkgId : null
     const initAddonIds = [...bookingStore.addonServiceIds]
-    const initGroomerId = bookingStore.selectedGroomerId ?? queryGroomerId
+    const initGroomerId = queryGroomerId ?? bookingStore.selectedGroomerId
 
     if (initGroomerId && !Number.isNaN(initGroomerId)) {
       selectedGroomerId.value = initGroomerId
+      bookingStore.selectedGroomerId = initGroomerId
     }
 
     if (bookingStore.selectedDate && dateChips.value.some((d) => d.date === bookingStore.selectedDate)) {
@@ -528,10 +535,33 @@ onMounted(async () => {
       ownerRemark.value = bookingStore.ownerRemark
     }
 
-    if (initPetId && petList.some((p) => p.id === initPetId)) {
-      selectedPetId.value = initPetId
+    const matchedInitPet =
+      initPetId !== null ? petList.find((p) => p.id === initPetId) ?? null : null
+    const presetPkgService =
+      initPkgId !== null ? allServices.value.find((s) => s.id === initPkgId) ?? null : null
+
+    // Multi-pet cross-species guard: if a preset main package is carried and initPetId only comes
+    // from stale bookingStore (not URL query), do not auto-select an incompatible pet.
+    const isStaleIncompatibleStorePet =
+      petList.length > 1 &&
+      queryPetId === null &&
+      matchedInitPet !== null &&
+      presetPkgService !== null &&
+      presetPkgService.applicableSpecies !== 'ALL' &&
+      presetPkgService.applicableSpecies !== matchedInitPet.species
+
+    if (isStaleIncompatibleStorePet) {
+      selectedPetId.value = null
+      bookingStore.petId = null
+    } else if (matchedInitPet) {
+      selectedPetId.value = matchedInitPet.id
+      bookingStore.petId = matchedInitPet.id
     } else if (petList.length === 1) {
       selectedPetId.value = petList[0].id
+      bookingStore.petId = petList[0].id
+    } else {
+      selectedPetId.value = null
+      bookingStore.petId = null
     }
 
     const activePet = selectedPet.value

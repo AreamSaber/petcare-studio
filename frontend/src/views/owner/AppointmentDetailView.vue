@@ -108,6 +108,7 @@ const hasAutoOpenedReview = ref<boolean>(false)
 // Live PENDING_PAY 1-second countdown
 const remainingSeconds = ref<number>(0)
 let countdownTimer: ReturnType<typeof setInterval> | null = null
+let expiryRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let autoRefreshedOnExpiry = false
 
 const formattedCountdown = computed<string>(() => {
@@ -121,6 +122,10 @@ function clearCountdown(): void {
   if (countdownTimer !== null) {
     clearInterval(countdownTimer)
     countdownTimer = null
+  }
+  if (expiryRefreshTimer !== null) {
+    clearTimeout(expiryRefreshTimer)
+    expiryRefreshTimer = null
   }
 }
 
@@ -138,7 +143,11 @@ function syncCountdown(): void {
   if (remainingSeconds.value <= 0) {
     if (!autoRefreshedOnExpiry) {
       autoRefreshedOnExpiry = true
-      setTimeout(() => {
+      if (expiryRefreshTimer !== null) {
+        clearTimeout(expiryRefreshTimer)
+      }
+      expiryRefreshTimer = setTimeout(() => {
+        expiryRefreshTimer = null
         fetchDetail(true)
       }, 1000)
     }
@@ -158,11 +167,11 @@ function syncCountdown(): void {
   }, 1000)
 }
 
-// 14-Day date strip for Reschedule Modal
+// 15-Day date strip [today, today + 14] for Reschedule Modal
 const rescheduleDateChips = computed<DateChip[]>(() => {
   const today = dayjs().startOf('day')
   const list: DateChip[] = []
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i <= 14; i++) {
     const d = today.add(i, 'day')
     list.push({
       date: d.format('YYYY-MM-DD'),
@@ -545,6 +554,7 @@ async function handleSubmitReview(): Promise<void> {
 watch(
   () => route.params.id,
   () => {
+    clearCountdown()
     autoRefreshedOnExpiry = false
     hasAutoOpenedReview.value = false
     fetchDetail()
@@ -1343,10 +1353,11 @@ onBeforeUnmount(() => {
                 <span>爱宠与禁忌快照</span>
               </h3>
               <n-button
+                v-if="detail.petInfo && !detail.petInfo.deleted"
                 size="tiny"
                 secondary
                 type="primary"
-                @click="router.push(`/pets/${detail.petInfo?.id ?? detail.petId}`)"
+                @click="router.push(`/pets/${detail.petInfo.id}`)"
               >
                 查看健康护照
               </n-button>
@@ -1360,7 +1371,7 @@ onBeforeUnmount(() => {
                 >
                   <img
                     :src="detail.petInfo.avatarUrl"
-                    :alt="detail.petInfo.name"
+                    :alt="detail.petInfo.name || '已删除宠物'"
                     class="w-full h-full object-cover"
                   />
                 </div>
@@ -1376,14 +1387,14 @@ onBeforeUnmount(() => {
                   <Dog v-if="detail.petInfo.species === 'DOG'" class="w-5 h-5" />
                   <Cat v-else class="w-5 h-5" />
                   <span class="text-[11px] font-bold mt-0.5 leading-none">
-                    {{ detail.petInfo.name.slice(0, 1) }}
+                    {{ (detail.petInfo.name || '宠').slice(0, 1) }}
                   </span>
                 </div>
 
                 <div class="min-w-0">
-                  <div class="flex items-center gap-1.5">
+                  <div class="flex flex-wrap items-center gap-1.5">
                     <span class="text-base font-bold text-[#1F2937] truncate">
-                      {{ detail.petInfo.name }}
+                      {{ detail.petInfo.name || '已删除宠物' }}
                     </span>
                     <n-tag
                       size="tiny"
@@ -1393,15 +1404,41 @@ onBeforeUnmount(() => {
                     >
                       {{ getEnumLabel(PET_SPECIES_LABELS, detail.petInfo.species) }}
                     </n-tag>
+                    <n-tag
+                      v-if="detail.petInfo.deleted"
+                      size="tiny"
+                      round
+                      :bordered="false"
+                      type="default"
+                    >
+                      档案已删除
+                    </n-tag>
                   </div>
                   <div class="text-xs text-[#6B7280] mt-0.5 truncate">
                     {{ detail.petInfo.breed }} ·
                     {{ getEnumLabel(PET_GENDER_LABELS, detail.petInfo.gender) }}
                   </div>
                   <div class="text-xs text-[#4B5563] mt-1 tabular-nums">
-                    {{ Number(detail.petInfo.weightKg).toFixed(1) }} kg ·
+                    {{
+                      detail.petInfo.weightKg !== null && detail.petInfo.weightKg !== undefined
+                        ? `${Number(detail.petInfo.weightKg).toFixed(1)} kg`
+                        : '-'
+                    }} ·
                     {{ getEnumLabel(PET_SIZE_SHORT_LABELS, detail.petInfo.sizeLevel) }} ·
                     {{ getEnumLabel(COAT_TYPE_LABELS, detail.petInfo.coatType) }}
+                  </div>
+                </div>
+              </div>
+
+              <div
+                v-else
+                class="rounded-xl bg-[#FAF9F6] border border-borderWarm px-3.5 py-3 flex items-center gap-2.5 text-xs text-[#6B7280]"
+              >
+                <AlertCircle class="w-4 h-4 text-[#9CA3AF] shrink-0" />
+                <div>
+                  <div class="font-semibold text-[#374151]">该宠物档案已删除</div>
+                  <div class="text-[11px] text-[#9CA3AF] mt-0.5">
+                    订单仍完整保留下单时的禁忌标签与洗护服务快照。
                   </div>
                 </div>
               </div>

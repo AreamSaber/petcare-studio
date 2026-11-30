@@ -245,6 +245,10 @@ async function handleUnlockUser(row: AdminUserItem): Promise<void> {
 }
 
 function openResetPwdModal(row: AdminUserItem): void {
+  if (row.id === authStore.user?.id) {
+    message.warning('请前往个人设置修改本人密码')
+    return
+  }
   pwdTargetUser.value = row
   pwdForm.newPassword = ''
   pwdForm.confirmPassword = ''
@@ -438,7 +442,23 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
     width: 186,
     fixed: 'right',
     render(row) {
+      const isSelf = row.id === authStore.user?.id
       const locked = isAccountLocked(row)
+      const resetPwdBtn = h(
+        NButton,
+        {
+          size: 'tiny',
+          secondary: true,
+          type: 'warning',
+          disabled: isSelf,
+          onClick: () => openResetPwdModal(row)
+        },
+        {
+          icon: () => h(KeyRound, { class: 'w-3 h-3' }),
+          default: () => '重置密码'
+        }
+      )
+
       return h('div', { class: 'flex items-center gap-1.5 flex-wrap' }, [
         locked
           ? h(
@@ -456,19 +476,16 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
               }
             )
           : null,
-        h(
-          NButton,
-          {
-            size: 'tiny',
-            secondary: true,
-            type: 'warning',
-            onClick: () => openResetPwdModal(row)
-          },
-          {
-            icon: () => h(KeyRound, { class: 'w-3 h-3' }),
-            default: () => '重置密码'
-          }
-        )
+        isSelf
+          ? h(
+              NTooltip,
+              { trigger: 'hover', placement: 'top' },
+              {
+                trigger: () => h('span', { class: 'inline-flex' }, [resetPwdBtn]),
+                default: () => '请前往个人设置修改本人密码'
+              }
+            )
+          : resetPwdBtn
       ])
     }
   }

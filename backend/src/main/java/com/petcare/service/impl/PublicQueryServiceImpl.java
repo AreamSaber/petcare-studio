@@ -293,8 +293,13 @@ public class PublicQueryServiceImpl implements PublicQueryService {
         Map<Long, Appointment> apptMap = appointmentMapper.selectBatchIds(apptIds).stream()
                 .collect(Collectors.toMap(Appointment::getId, Function.identity()));
         Set<Long> petIds = apptMap.values().stream().map(Appointment::getPetId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, Pet> petMap = petIds.isEmpty() ? Collections.emptyMap()
-                : petMapper.selectBatchIds(petIds).stream().collect(Collectors.toMap(Pet::getId, Function.identity()));
+        List<Pet> pets = petIds.isEmpty() ? Collections.emptyList()
+                : petMapper.selectBatchIdsIncludeDeleted(petIds);
+        if ((pets == null || pets.isEmpty()) && !petIds.isEmpty()) {
+            pets = petMapper.selectBatchIds(petIds);
+        }
+        Map<Long, Pet> petMap = pets == null ? Collections.emptyMap()
+                : pets.stream().collect(Collectors.toMap(Pet::getId, Function.identity(), (a, b) -> a));
 
         return reviews.stream().map(r -> {
             PublicReviewVO vo = new PublicReviewVO();
@@ -306,10 +311,14 @@ public class PublicQueryServiceImpl implements PublicQueryService {
                 vo.setOwnerAvatarUrl(owner.getAvatarUrl());
             }
             Appointment appt = apptMap.get(r.getAppointmentId());
-            if (appt != null && petMap.containsKey(appt.getPetId())) {
+            if (appt != null) {
                 Pet pet = petMap.get(appt.getPetId());
-                vo.setPetName(pet.getName());
-                vo.setPetBreed(pet.getBreed());
+                if (pet != null) {
+                    vo.setPetName(pet.getName());
+                    vo.setPetBreed(pet.getBreed());
+                } else {
+                    vo.setPetName("已删除宠物");
+                }
             }
             vo.setGroomerId(r.getGroomerId());
             GroomerProfile gp = groomerMap.get(r.getGroomerId());

@@ -20,7 +20,7 @@ public interface AuthService {
 
     UserProfileVO updateCurrentProfile(UpdateProfileRequest request);
 
-    void changePassword(ChangePasswordRequest request);
+    AuthTokenVO changePassword(ChangePasswordRequest request);
 
     void logout();
 }

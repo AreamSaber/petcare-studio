@@ -4,6 +4,7 @@ import com.petcare.common.api.Result;
 import com.petcare.dto.auth.ChangePasswordRequest;
 import com.petcare.dto.auth.UpdateProfileRequest;
 import com.petcare.service.AuthService;
+import com.petcare.vo.auth.AuthTokenVO;
 import com.petcare.vo.auth.UserProfileVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -37,8 +38,7 @@ public class UserController {
 
     @Operation(summary = "修改登录密码")
     @PutMapping("/password")
-    public Result<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
-        authService.changePassword(request);
-        return Result.ok();
+    public Result<AuthTokenVO> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        return Result.ok(authService.changePassword(request));
     }
 }

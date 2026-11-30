@@ -67,6 +67,10 @@ public class HealthRecordServiceImpl implements HealthRecordService {
             ReminderStatus.DUE_SOON.name(),
             ReminderStatus.OVERDUE.name()
     );
+    private static final List<String> TERMINAL_REMINDER_STATUSES = List.of(
+            ReminderStatus.DONE.name(),
+            ReminderStatus.IGNORED.name()
+    );
 
     private final PetMapper petMapper;
     private final AppointmentMapper appointmentMapper;
@@ -134,7 +138,7 @@ public class HealthRecordServiceImpl implements HealthRecordService {
         HealthReminderRule matchedRule = null;
         LocalDate resolvedNextDueDate = request.nextDueDate();
         if (REMINDER_RECORD_TYPES.contains(request.recordType()) && request.ruleId() != null) {
-            matchedRule = requireEnabledRule(request.ruleId());
+            matchedRule = requireEnabledRule(request.ruleId(), request.recordType(), pet);
             if (resolvedNextDueDate == null && matchedRule.getIntervalDays() != null) {
                 resolvedNextDueDate = request.recordDate().plusDays(matchedRule.getIntervalDays());
             }
@@ -173,6 +177,7 @@ public class HealthRecordServiceImpl implements HealthRecordService {
         if (REMINDER_RECORD_TYPES.contains(request.recordType())) {
             closeActiveReminders(
                     petId,
+                    pet.getName(),
                     request.recordType().name(),
                     matchedRule != null ? matchedRule.getId() : null,
                     record.getTitle(),
@@ -207,7 +212,7 @@ public class HealthRecordServiceImpl implements HealthRecordService {
         HealthReminderRule matchedRule = null;
         LocalDate resolvedNextDueDate = request.nextDueDate();
         if (REMINDER_RECORD_TYPES.contains(request.recordType()) && request.ruleId() != null) {
-            matchedRule = requireEnabledRule(request.ruleId());
+            matchedRule = requireEnabledRule(request.ruleId(), request.recordType(), pet);
             if (resolvedNextDueDate == null && matchedRule.getIntervalDays() != null) {
                 resolvedNextDueDate = request.recordDate().plusDays(matchedRule.getIntervalDays());
             }
@@ -217,6 +222,7 @@ public class HealthRecordServiceImpl implements HealthRecordService {
         }
 
         String oldType = existing.getRecordType();
+        LocalDate oldNextDueDate = existing.getNextDueDate();
         boolean wasWeight = HealthRecordType.WEIGHT.name().equals(oldType);
         boolean wasReminderType = isReminderRecordType(oldType);
         boolean isReminderType = REMINDER_RECORD_TYPES.contains(request.recordType());
@@ -253,7 +259,7 @@ public class HealthRecordServiceImpl implements HealthRecordService {
         }
 
         if (isReminderType) {
-            syncReminderForUpdatedRecord(pet, existing, matchedRule, resolvedNextDueDate);
+            syncReminderForUpdatedRecord(pet, existing, matchedRule, oldNextDueDate);
         } else if (wasReminderType) {
             healthReminderMapper.delete(new LambdaQueryWrapper<HealthReminder>()
                     .eq(HealthReminder::getSourceRecordId, recordId)
@@ -465,7 +471,7 @@ public class HealthRecordServiceImpl implements HealthRecordService {
         return dispatchedCount;
     }
 
-    private void closeActiveReminders(Long petId, String recordType, Long ruleId, String title, LocalDate recordDate) {
+    private void closeActiveReminders(Long petId, String petName, String recordType, Long ruleId, String title, LocalDate recordDate) {
         List<HealthReminder> activeReminders = healthReminderMapper.selectList(new LambdaQueryWrapper<HealthReminder>()
                 .eq(HealthReminder::getPetId, petId)
                 .eq(HealthReminder::getRecordType, recordType)
@@ -480,7 +486,7 @@ public class HealthRecordServiceImpl implements HealthRecordService {
                     if (ruleId != null) {
                         return ruleId.equals(r.getRuleId());
                     }
-                    return r.getRuleId() == null && matchesCustomReminderTitle(r.getTitle(), normalizedTitle);
+                    return r.getRuleId() == null && matchesCustomReminderTitle(r.getTitle(), normalizedTitle, petName);
                 })
                 .toList();
         if (matchedCandidates.isEmpty()) {
@@ -522,12 +528,19 @@ public class HealthRecordServiceImpl implements HealthRecordService {
                 .set(HealthReminder::getCompletedAt, LocalDateTime.now()));
     }
 
-    private boolean matchesCustomReminderTitle(String reminderTitle, String recordTitle) {
-        if (!StringUtils.hasText(reminderTitle) || !StringUtils.hasText(recordTitle)) {
+    private boolean matchesCustomReminderTitle(String candidateTitle, String recordTitle, String petName) {
+        if (!StringUtils.hasText(candidateTitle) || !StringUtils.hasText(recordTitle)) {
             return false;
         }
-        String candidate = reminderTitle.trim();
-        return candidate.equals(recordTitle) || candidate.endsWith(recordTitle);
+        String candidate = candidateTitle.trim();
+        String normalizedRecordTitle = recordTitle.trim();
+        if (candidate.equals(normalizedRecordTitle)) {
+            return true;
+        }
+        if (StringUtils.hasText(petName) && candidate.equals(petName.trim() + " - " + normalizedRecordTitle)) {
+            return true;
+        }
+        return candidate.endsWith(" - " + normalizedRecordTitle);
     }
 
     private boolean isReminderRecordType(String recordType) {
@@ -569,22 +582,31 @@ public class HealthRecordServiceImpl implements HealthRecordService {
         }
     }
 
-    private void syncReminderForUpdatedRecord(Pet pet, HealthRecord record, HealthReminderRule rule, LocalDate dueDate) {
-        HealthReminder linked = healthReminderMapper.selectOne(new LambdaQueryWrapper<HealthReminder>()
+    private void syncReminderForUpdatedRecord(Pet pet, HealthRecord record, HealthReminderRule rule, LocalDate oldNextDueDate) {
+        LocalDate dueDate = record.getNextDueDate();
+        HealthReminder linkedActive = healthReminderMapper.selectOne(new LambdaQueryWrapper<HealthReminder>()
                 .eq(HealthReminder::getSourceRecordId, record.getId())
                 .in(HealthReminder::getStatus, ACTIVE_REMINDER_STATUSES)
                 .last("LIMIT 1"));
 
         if (dueDate == null) {
-            if (linked != null) {
-                healthReminderMapper.deleteById(linked.getId());
+            if (linkedActive != null) {
+                healthReminderMapper.deleteById(linkedActive.getId());
             }
             return;
         }
 
-        if (linked == null) {
+        if (linkedActive == null) {
+            HealthReminder linkedTerminal = healthReminderMapper.selectOne(new LambdaQueryWrapper<HealthReminder>()
+                    .eq(HealthReminder::getSourceRecordId, record.getId())
+                    .in(HealthReminder::getStatus, TERMINAL_REMINDER_STATUSES)
+                    .last("LIMIT 1"));
+            if (linkedTerminal != null && Objects.equals(oldNextDueDate, dueDate)) {
+                return;
+            }
             closeActiveReminders(
                     pet.getId(),
+                    pet.getName(),
                     record.getRecordType(),
                     rule != null ? rule.getId() : null,
                     record.getTitle(),
@@ -594,9 +616,12 @@ public class HealthRecordServiceImpl implements HealthRecordService {
             return;
         }
 
+        Long nextRuleId = rule != null ? rule.getId() : null;
         int advanceDays = (rule != null && rule.getAdvanceDays() != null)
                 ? rule.getAdvanceDays()
-                : (linked.getAdvanceDays() != null ? linked.getAdvanceDays() : DEFAULT_ADVANCE_DAYS);
+                : (linkedActive.getRuleId() == null && linkedActive.getAdvanceDays() != null
+                ? linkedActive.getAdvanceDays()
+                : DEFAULT_ADVANCE_DAYS);
         LocalDate today = LocalDate.now();
         long diffDays = ChronoUnit.DAYS.between(today, dueDate);
         ReminderStatus nextStatus = resolveReminderStatus(diffDays, advanceDays);
@@ -606,22 +631,23 @@ public class HealthRecordServiceImpl implements HealthRecordService {
         String reminderTitle = truncate(pet.getName() + " - " + itemLabel, 100);
 
         healthReminderMapper.update(null, new LambdaUpdateWrapper<HealthReminder>()
-                .eq(HealthReminder::getId, linked.getId())
+                .eq(HealthReminder::getId, linkedActive.getId())
                 .set(HealthReminder::getRecordType, record.getRecordType())
-                .set(HealthReminder::getRuleId, rule != null ? rule.getId() : linked.getRuleId())
+                .set(HealthReminder::getRuleId, nextRuleId)
                 .set(HealthReminder::getTitle, reminderTitle)
                 .set(HealthReminder::getDueDate, dueDate)
                 .set(HealthReminder::getAdvanceDays, advanceDays)
                 .set(HealthReminder::getStatus, nextStatus.name()));
 
-        linked.setRecordType(record.getRecordType());
-        linked.setTitle(reminderTitle);
-        linked.setDueDate(dueDate);
-        linked.setAdvanceDays(advanceDays);
-        linked.setStatus(nextStatus.name());
+        linkedActive.setRecordType(record.getRecordType());
+        linkedActive.setRuleId(nextRuleId);
+        linkedActive.setTitle(reminderTitle);
+        linkedActive.setDueDate(dueDate);
+        linkedActive.setAdvanceDays(advanceDays);
+        linkedActive.setStatus(nextStatus.name());
 
         if (nextStatus == ReminderStatus.DUE_SOON || nextStatus == ReminderStatus.OVERDUE) {
-            dispatchReminderNotification(linked, pet, nextStatus, today, diffDays);
+            dispatchReminderNotification(linkedActive, pet, nextStatus, today, diffDays);
         }
     }
 
@@ -714,10 +740,19 @@ public class HealthRecordServiceImpl implements HealthRecordService {
         return record;
     }
 
-    private HealthReminderRule requireEnabledRule(Long ruleId) {
+    private HealthReminderRule requireEnabledRule(Long ruleId, HealthRecordType recordType, Pet pet) {
         HealthReminderRule rule = healthReminderRuleMapper.selectById(ruleId);
         if (rule == null || !Integer.valueOf(1).equals(rule.getEnabled())) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "所选提醒周期模板不存在或已停用");
+        }
+        if (recordType == null || !recordType.name().equals(rule.getRecordType())) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "所选提醒模板与当前健康记录类型不匹配");
+        }
+        String ruleSpecies = rule.getSpecies();
+        if (!"ALL".equalsIgnoreCase(ruleSpecies)
+                && (pet == null || !StringUtils.hasText(pet.getSpecies())
+                || !pet.getSpecies().equalsIgnoreCase(ruleSpecies))) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "所选提醒模板不适用于该宠物品种/物种");
         }
         return rule;
     }

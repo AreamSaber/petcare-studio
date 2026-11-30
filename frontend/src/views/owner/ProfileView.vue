@@ -166,11 +166,14 @@ async function handleChangePassword(): Promise<void> {
 
   changingPassword.value = true
   try {
-    await changePasswordApi({
+    const newToken = await changePasswordApi({
       oldPassword: passwordForm.oldPassword,
       newPassword: passwordForm.newPassword
     })
-    message.success('登录密码修改成功，请妥善保管新密码')
+    if (newToken?.accessToken) {
+      authStore.setSession(newToken)
+    }
+    message.success('登录密码修改成功，当前会话已安全刷新（其他设备需重新登录）')
     passwordForm.oldPassword = ''
     passwordForm.newPassword = ''
     passwordForm.confirmPassword = ''

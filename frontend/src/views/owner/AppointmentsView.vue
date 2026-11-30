@@ -275,7 +275,7 @@ onMounted(() => {
               class="w-14 h-14 rounded-2xl overflow-hidden border border-borderWarm shrink-0 bg-[#FAF9F6] cursor-pointer"
               @click="goDetail(item.id)"
             >
-              <img :src="item.petAvatarUrl" :alt="item.petName" class="w-full h-full object-cover" />
+              <img :src="item.petAvatarUrl" :alt="item.petName || '已删除宠物'" class="w-full h-full object-cover" />
             </div>
             <div
               v-else
@@ -289,7 +289,7 @@ onMounted(() => {
             >
               <Dog v-if="item.petSpecies === 'DOG'" class="w-5 h-5" />
               <Cat v-else class="w-5 h-5" />
-              <span class="text-[11px] font-bold leading-none mt-0.5">{{ item.petName.slice(0, 1) }}</span>
+              <span class="text-[11px] font-bold leading-none mt-0.5">{{ (item.petName || '宠').slice(0, 1) }}</span>
             </div>
 
             <div class="min-w-0 flex-1 space-y-2">
@@ -298,9 +298,9 @@ onMounted(() => {
                   class="text-base font-bold text-[#1F2937] hover:text-brand transition-colors cursor-pointer m-0"
                   @click="goDetail(item.id)"
                 >
-                  {{ item.petName }}
+                  {{ item.petName || '已删除宠物' }}
                 </h2>
-                <span class="text-xs text-[#6B7280]">{{ item.petBreed }}</span>
+                <span v-if="item.petBreed" class="text-xs text-[#6B7280]">{{ item.petBreed }}</span>
 
                 <!-- 6-digit Verify Code Chip when CONFIRMED -->
                 <span
