@@ -260,7 +260,7 @@ const columns = computed<DataTableColumns<AdminReviewItem>>(() => [
   {
     title: '订单与客户',
     key: 'orderAndOwner',
-    width: 215,
+    width: 176,
     render(row) {
       const initial = (row.ownerNickname || '主').slice(0, 1)
       return h('div', { class: 'space-y-1.5 min-w-0' }, [
@@ -302,9 +302,9 @@ const columns = computed<DataTableColumns<AdminReviewItem>>(() => [
     }
   },
   {
-    title: '洗护师与双维评分',
+    title: '洗护师与评分',
     key: 'ratings',
-    width: 205,
+    width: 186,
     render(row) {
       return h('div', { class: 'space-y-1.5' }, [
         h(
@@ -336,7 +336,7 @@ const columns = computed<DataTableColumns<AdminReviewItem>>(() => [
   {
     title: '评价内容与晒图',
     key: 'content',
-    minWidth: 320,
+    minWidth: 255,
     render(row) {
       const children = []
 
@@ -408,7 +408,7 @@ const columns = computed<DataTableColumns<AdminReviewItem>>(() => [
   {
     title: '门店官方回复',
     key: 'merchantReply',
-    minWidth: 220,
+    minWidth: 205,
     render(row) {
       if (!row.merchantReply) {
         return h(
@@ -436,11 +436,12 @@ const columns = computed<DataTableColumns<AdminReviewItem>>(() => [
   {
     title: '前台可见',
     key: 'visible',
-    width: 100,
+    width: 86,
     align: 'center',
     render(row) {
       return h('div', { class: 'flex flex-col items-center gap-1' }, [
         h(NSwitch, {
+          size: 'small',
           value: row.visible === 1,
           loading: togglingIds.value.has(row.id),
           onUpdateValue: (val: boolean) => handleToggleVisibility(row, val)
@@ -456,13 +457,13 @@ const columns = computed<DataTableColumns<AdminReviewItem>>(() => [
   {
     title: '操作',
     key: 'actions',
-    width: 125,
+    width: 108,
     fixed: 'right',
     render(row) {
       return h(
         NButton,
         {
-          size: 'small',
+          size: 'tiny',
           type: row.merchantReply ? 'default' : 'primary',
           secondary: true,
           onClick: () => openReplyModal(row)
@@ -483,24 +484,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-5 max-w-[1440px] mx-auto">
+  <div class="space-y-5">
     <!-- Page Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
+    <section
+      class="bg-white rounded-2xl border border-borderWarm shadow-soft p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+    >
+      <div>
         <div
-          class="w-10 h-10 rounded-2xl bg-apricot-surface text-[#D97706] flex items-center justify-center shrink-0"
+          class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C86E22] bg-apricot-surface px-3 py-1 rounded-full mb-2"
         >
-          <MessageSquareHeart class="w-5 h-5" />
+          <MessageSquareHeart class="w-3.5 h-3.5" />
+          <span>门店口碑运营与评价审核</span>
         </div>
-        <div>
-          <h1 class="text-xl font-bold text-[#1F2937] m-0 leading-snug">客户口碑与评价管理</h1>
-          <p class="text-xs sm:text-sm text-[#6B7280] m-0 mt-0.5">
-            审核评价内容、发布门店官方温暖回复，并实时管控前台评价广场的可见状态与洗护师均分
-          </p>
-        </div>
+        <h1 class="text-xl sm:text-2xl font-bold text-[#1F2937] m-0">客户口碑与评价管理</h1>
+        <p class="text-sm text-[#6B7280] mt-1.5 mb-0">
+          审核评价内容、发布门店官方温暖回复，并实时管控前台评价广场的可见状态与洗护师均分。
+        </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
         <n-tag round :bordered="false" type="warning" class="tabular-nums">
           共 {{ total }} 条服务评价
         </n-tag>
@@ -511,11 +513,11 @@ onMounted(() => {
           刷新
         </n-button>
       </div>
-    </div>
+    </section>
 
     <!-- Filters -->
     <section class="bg-white rounded-2xl border border-borderWarm shadow-soft p-4 sm:p-5">
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_0.9fr_1fr_1.35fr_132px] gap-3">
         <n-select
           :value="filters.groomerId"
           :options="groomerOptions"
@@ -546,7 +548,7 @@ onMounted(() => {
         <n-input
           v-model:value="filters.keyword"
           clearable
-          placeholder="搜订单号/客户/内容..."
+          placeholder="搜索订单号/客户/评价"
           @keyup.enter="handleSearch"
           @clear="handleSearch"
         >
@@ -575,7 +577,7 @@ onMounted(() => {
         :row-key="(row: AdminReviewItem) => row.id"
         :bordered="false"
         :single-line="false"
-        :scroll-x="1240"
+        :scroll-x="1040"
       />
 
       <div class="mt-4 pt-4 border-t border-borderWarm flex flex-col sm:flex-row items-center justify-between gap-3">

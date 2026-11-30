@@ -171,7 +171,7 @@ onBeforeUnmount(() => {
         </p>
       </div>
       <div class="shrink-0">
-        <n-button type="primary" @click="router.push('/booking')">
+        <n-button type="primary" icon-placement="right" @click="router.push('/booking')">
           <span>直接前往预约</span>
           <template #icon>
             <ArrowRight class="w-4 h-4" />
@@ -388,14 +388,14 @@ onBeforeUnmount(() => {
             >
               {{ service.name }}
             </h2>
-            <p class="text-xs sm:text-sm text-[#6B7280] leading-relaxed m-0 line-clamp-2 min-h-[2.6em]">
+            <p class="text-xs sm:text-sm text-[#6B7280] leading-relaxed m-0 line-clamp-2 min-h-[42px]">
               {{ service.summary || '温和低敏洗护配方，专业洗护师全程细致照料。' }}
             </p>
 
             <!-- Steps Preview -->
             <div
               v-if="service.serviceSteps && service.serviceSteps.length > 0"
-              class="pt-1 flex flex-wrap items-center gap-1.5"
+              class="pt-1 flex flex-wrap items-start content-start gap-1.5 min-h-[54px]"
             >
               <ListChecks class="w-3.5 h-3.5 text-brand shrink-0" />
               <span

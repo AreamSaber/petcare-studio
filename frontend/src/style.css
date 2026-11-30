@@ -2,10 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
-*,
-*::before,
-*::after {
+/* Safe zero-specificity base reset: restores Tailwind border/typography expectations without overriding Naive UI */
+:where(*, *::before, *::after) {
   box-sizing: border-box;
+  border-width: 0;
+  border-style: solid;
+  border-color: #efece6;
 }
 
 html,
@@ -15,7 +17,44 @@ body {
   background-color: #faf9f6;
   color: #1f2937;
   font-family: Inter, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+:where(h1, h2, h3, h4, h5, h6, p, blockquote, figure, dl, dd) {
+  margin: 0;
+}
+
+:where(ul, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:where(table) {
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+:where(img) {
+  display: block;
+  max-width: 100%;
+}
+
+:where(button, [type='button'], [type='submit'], [type='reset']) {
+  appearance: none;
+  background-color: transparent;
+  background-image: none;
+  padding: 0;
+  margin: 0;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  color: inherit;
+  border-width: 0;
+  border-style: solid;
+  border-color: transparent;
 }
 
 a {

@@ -545,7 +545,8 @@ onBeforeUnmount(() => {
               :precision="2"
               clearable
               placeholder="例如 8.50"
-              class="w-full sm:w-56"
+              class="w-full"
+              :style="{ maxWidth: '224px' }"
             >
               <template #suffix>kg</template>
             </n-input-number>

@@ -263,7 +263,7 @@ onMounted(() => {
                   class="hover:bg-[#FAF9F6]/70 transition-colors"
                 >
                   <!-- Date & OrderNo -->
-                  <td class="py-4 px-5 align-top whitespace-nowrap">
+                  <td class="py-4 px-5 align-middle whitespace-nowrap">
                     <div class="font-semibold text-[#1F2937] tabular-nums flex items-center gap-1.5">
                       <Calendar class="w-3.5 h-3.5 text-brand shrink-0" />
                       <span>{{ row.appointmentDate }}</span>
@@ -279,8 +279,8 @@ onMounted(() => {
                   </td>
 
                   <!-- Pet & Owner -->
-                  <td class="py-4 px-4 align-top min-w-[220px]">
-                    <div class="flex items-start gap-2.5">
+                  <td class="py-4 px-4 align-middle min-w-[220px]">
+                    <div class="flex items-center gap-2.5">
                       <n-avatar
                         round
                         :size="38"
@@ -323,7 +323,7 @@ onMounted(() => {
                   </td>
 
                   <!-- Service Items -->
-                  <td class="py-4 px-4 align-top max-w-[240px]">
+                  <td class="py-4 px-4 align-middle max-w-[240px]">
                     <div class="flex flex-wrap gap-1.5">
                       <span
                         v-for="(svc, idx) in row.itemNames"
@@ -347,7 +347,7 @@ onMounted(() => {
                   </td>
 
                   <!-- Status & Stage -->
-                  <td class="py-4 px-4 align-top whitespace-nowrap">
+                  <td class="py-4 px-4 align-middle whitespace-nowrap">
                     <div class="flex flex-col items-start gap-1.5">
                       <n-tag
                         size="small"
@@ -358,7 +358,11 @@ onMounted(() => {
                         {{ getEnumLabel(APPOINTMENT_STATUS_LABELS, row.status) }}
                       </n-tag>
                       <n-tag
-                        v-if="row.serviceStage && row.serviceStage !== 'NONE'"
+                        v-if="
+                          row.serviceStage &&
+                          row.serviceStage !== 'NONE' &&
+                          !(row.status === 'COMPLETED' && row.serviceStage === 'FINISHED')
+                        "
                         size="tiny"
                         round
                         :type="getEnumTagType(SERVICE_STAGE_TAG_TYPES, row.serviceStage)"
@@ -378,7 +382,7 @@ onMounted(() => {
                   </td>
 
                   <!-- Checkup Abnormality Badge -->
-                  <td class="py-4 px-4 align-top whitespace-nowrap">
+                  <td class="py-4 px-4 align-middle whitespace-nowrap">
                     <template v-if="!row.checkup">
                       <span class="text-xs text-[#9CA3AF]">未初检</span>
                     </template>
@@ -438,7 +442,7 @@ onMounted(() => {
                   </td>
 
                   <!-- Action -->
-                  <td class="py-4 px-5 align-top text-right whitespace-nowrap">
+                  <td class="py-4 px-5 align-middle text-right whitespace-nowrap">
                     <n-button
                       size="small"
                       secondary

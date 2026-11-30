@@ -176,24 +176,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-5 max-w-[1440px] mx-auto">
+  <div class="space-y-5">
     <!-- Page Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
+    <section
+      class="bg-white rounded-2xl border border-borderWarm shadow-soft p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+    >
+      <div>
         <div
-          class="w-10 h-10 rounded-2xl bg-[#FEF1EE] text-[#C94B2F] flex items-center justify-center shrink-0"
+          class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C94B2F] bg-[#FEF1EE] px-3 py-1 rounded-full mb-2"
         >
-          <ShieldAlert class="w-5 h-5" />
+          <ShieldAlert class="w-3.5 h-3.5" />
+          <span>健康安全预警与回访闭环</span>
         </div>
-        <div>
-          <h1 class="text-xl font-bold text-[#1F2937] m-0 leading-snug">洗护初检健康异常台账</h1>
-          <p class="text-xs sm:text-sm text-[#6B7280] m-0 mt-0.5">
-            追踪洗护师初检发现的皮肤、耳道、毛发、情绪异常及不宜洗护案例，及时电话回访闭环跟进
-          </p>
-        </div>
+        <h1 class="text-xl sm:text-2xl font-bold text-[#1F2937] m-0">洗护初检健康异常台账</h1>
+        <p class="text-sm text-[#6B7280] mt-1.5 mb-0">
+          追踪洗护师初检发现的皮肤、耳道、毛发、情绪异常及不宜洗护案例，及时电话回访闭环跟进。
+        </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
         <n-tag round :bordered="false" type="warning" class="tabular-nums">
           当前筛选 {{ total }} 条异常记录
         </n-tag>
@@ -204,7 +205,7 @@ onMounted(() => {
           刷新
         </n-button>
       </div>
-    </div>
+    </section>
 
     <!-- Status Filter Pills -->
     <section class="bg-white rounded-2xl border border-borderWarm shadow-soft p-4">

@@ -168,7 +168,7 @@ onMounted(() => {
               clearable
               placeholder="全部洗护师"
               size="small"
-              class="w-full sm:w-56"
+              :style="{ width: '200px' }"
               @update:value="handleGroomerChange"
             />
           </div>

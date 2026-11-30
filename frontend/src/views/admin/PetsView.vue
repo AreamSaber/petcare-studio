@@ -418,16 +418,16 @@ const columns = computed<DataTableColumns<Pet>>(() => [
   {
     title: '宠物档案',
     key: 'petInfo',
-    width: 220,
+    width: 175,
     fixed: 'left',
     render(row) {
       const initial = (row.name || '宠').slice(0, 1)
-      return h('div', { class: 'flex items-center gap-3 min-w-0' }, [
+      return h('div', { class: 'flex items-center gap-2.5 min-w-0' }, [
         h(
           NAvatar,
           {
             round: true,
-            size: 40,
+            size: 36,
             src: row.avatarUrl || undefined,
             class: 'bg-brand-surface text-brand font-semibold shrink-0 border border-borderWarm'
           },
@@ -461,15 +461,15 @@ const columns = computed<DataTableColumns<Pet>>(() => [
     }
   },
   {
-    title: '物种 / 体型 / 毛型',
+    title: '物种 / 规格',
     key: 'specs',
-    width: 175,
+    width: 142,
     render(row) {
       return h('div', { class: 'flex flex-wrap items-center gap-1.5' }, [
         h(
           NTag,
           {
-            size: 'small',
+            size: 'tiny',
             round: true,
             bordered: false,
             type: row.species === 'DOG' ? 'info' : 'warning'
@@ -487,19 +487,19 @@ const columns = computed<DataTableColumns<Pet>>(() => [
   {
     title: '体重',
     key: 'weightKg',
-    width: 96,
+    width: 78,
     render(row) {
       const weightText =
         row.weightKg !== null && row.weightKg !== undefined
           ? `${Number(row.weightKg).toFixed(1)} kg`
           : '-'
-      return h('span', { class: 'text-sm font-medium text-[#1F2937] tabular-nums' }, weightText)
+      return h('span', { class: 'text-sm font-medium text-[#1F2937] tabular-nums whitespace-nowrap' }, weightText)
     }
   },
   {
     title: '宠物主信息',
     key: 'owner',
-    width: 165,
+    width: 132,
     render(row) {
       return h('div', { class: 'min-w-0' }, [
         h(
@@ -516,9 +516,9 @@ const columns = computed<DataTableColumns<Pet>>(() => [
     }
   },
   {
-    title: '禁忌与健康警示',
+    title: '禁忌警示',
     key: 'alertTags',
-    minWidth: 210,
+    minWidth: 162,
     render(row) {
       if (!row.alertTags || row.alertTags.length === 0) {
         return h('span', { class: 'text-xs text-[#9CA3AF]' }, '无高危禁忌')
@@ -531,9 +531,9 @@ const columns = computed<DataTableColumns<Pet>>(() => [
     }
   },
   {
-    title: '待办提醒',
+    title: '待办',
     key: 'pendingReminderCount',
-    width: 105,
+    width: 82,
     align: 'center',
     render(row) {
       const count = row.pendingReminderCount ?? 0
@@ -543,7 +543,7 @@ const columns = computed<DataTableColumns<Pet>>(() => [
       return h(
         NTag,
         {
-          size: 'small',
+          size: 'tiny',
           round: true,
           bordered: false,
           type: 'warning',
@@ -554,9 +554,9 @@ const columns = computed<DataTableColumns<Pet>>(() => [
     }
   },
   {
-    title: '最近初检时间',
+    title: '最近初检',
     key: 'lastCheckupAt',
-    width: 155,
+    width: 122,
     render(row) {
       return h(
         'span',
@@ -572,47 +572,47 @@ const columns = computed<DataTableColumns<Pet>>(() => [
   {
     title: '操作',
     key: 'actions',
-    width: 280,
+    width: 182,
     fixed: 'right',
     render(row) {
-      return h('div', { class: 'flex flex-wrap items-center gap-1.5' }, [
+      return h('div', { class: 'flex items-center gap-1 whitespace-nowrap' }, [
         h(
           NButton,
           {
-            size: 'small',
+            size: 'tiny',
             type: 'primary',
             secondary: true,
             onClick: () => navigateToPassport(row)
           },
           {
-            icon: () => h(BookHeart, { class: 'w-3.5 h-3.5' }),
-            default: () => '查看健康护照'
+            icon: () => h(BookHeart, { class: 'w-3 h-3' }),
+            default: () => '护照'
           }
         ),
         h(
           NButton,
           {
-            size: 'small',
+            size: 'tiny',
             quaternary: true,
             type: 'primary',
             onClick: () => openRecordModal(row)
           },
           {
-            icon: () => h(FilePlus2, { class: 'w-3.5 h-3.5' }),
-            default: () => '补录健康记录'
+            icon: () => h(FilePlus2, { class: 'w-3 h-3' }),
+            default: () => '补录'
           }
         ),
         h(
           NButton,
           {
-            size: 'small',
+            size: 'tiny',
             quaternary: true,
             type: 'warning',
             onClick: () => openAlertModal(row)
           },
           {
-            icon: () => h(ShieldAlert, { class: 'w-3.5 h-3.5' }),
-            default: () => '添加禁忌标签'
+            icon: () => h(ShieldAlert, { class: 'w-3 h-3' }),
+            default: () => '禁忌'
           }
         )
       ])
@@ -626,24 +626,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-5 max-w-[1440px] mx-auto">
+  <div class="space-y-5">
     <!-- Page Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
+    <section
+      class="bg-white rounded-2xl border border-borderWarm shadow-soft p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+    >
+      <div>
         <div
-          class="w-10 h-10 rounded-2xl bg-brand-surface text-brand flex items-center justify-center shrink-0"
+          class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand bg-brand-surface px-3 py-1 rounded-full mb-2"
         >
-          <PawPrint class="w-5 h-5" />
+          <PawPrint class="w-3.5 h-3.5" />
+          <span>全店宠物健康护照库</span>
         </div>
-        <div>
-          <h1 class="text-xl font-bold text-[#1F2937] m-0 leading-snug">门店宠物健康档案库</h1>
-          <p class="text-xs sm:text-sm text-[#6B7280] m-0 mt-0.5">
-            全店宠物健康护照检索、线下疫苗/体检记录补录与高危洗护禁忌标定
-          </p>
-        </div>
+        <h1 class="text-xl sm:text-2xl font-bold text-[#1F2937] m-0">门店宠物健康档案库</h1>
+        <p class="text-sm text-[#6B7280] mt-1.5 mb-0">
+          全店宠物健康护照检索、线下疫苗/体检记录补录与高危洗护禁忌标定。
+        </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
         <n-tag round :bordered="false" type="info" class="tabular-nums">
           共 {{ total }} 只在档爱宠
         </n-tag>
@@ -654,7 +655,7 @@ onMounted(() => {
           刷新
         </n-button>
       </div>
-    </div>
+    </section>
 
     <!-- Filter Bar -->
     <section class="bg-white rounded-2xl border border-borderWarm shadow-soft p-4 sm:p-5">
@@ -707,7 +708,7 @@ onMounted(() => {
         :row-key="(row: Pet) => row.id"
         :bordered="false"
         :single-line="false"
-        :scroll-x="1360"
+        :scroll-x="1060"
       />
 
       <div class="mt-4 pt-4 border-t border-borderWarm flex flex-col sm:flex-row items-center justify-between gap-3">

@@ -297,11 +297,11 @@ onMounted(() => {
     </section>
 
     <!-- Schedule Day Cards Grid -->
-    <section v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+    <section v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 auto-rows-fr gap-4">
       <article
         v-for="card in dayCards"
         :key="card.dateStr"
-        class="rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-all"
+        class="h-full rounded-2xl border p-5 flex flex-col gap-3 transition-all"
         :class="[
           card.isToday
             ? 'bg-white border-brand ring-2 ring-brand/15 shadow-soft'
@@ -311,7 +311,7 @@ onMounted(() => {
         ]"
       >
         <!-- Card Top: Date + Weekday + Status Tag -->
-        <div class="space-y-3">
+        <div class="flex-1 flex flex-col gap-3">
           <div class="flex items-start justify-between gap-2">
             <div>
               <div class="flex items-center gap-1.5">
@@ -434,7 +434,7 @@ onMounted(() => {
           <!-- No Schedule Record -->
           <div
             v-else
-            class="rounded-xl border border-dashed border-borderWarm bg-[#FAF9F6]/80 px-3.5 py-5 text-center text-xs text-[#9CA3AF]"
+            class="flex-1 min-h-[108px] rounded-xl border border-dashed border-borderWarm bg-[#FAF9F6]/80 px-3.5 py-5 flex items-center justify-center text-center text-xs text-[#9CA3AF]"
           >
             {{ card.isPast ? '当日无排班记录' : '管理员暂未生成当日排班' }}
           </div>

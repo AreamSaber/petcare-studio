@@ -691,7 +691,7 @@ onMounted(() => {
             :options="groomerOptions"
             placeholder="筛选指定洗护师"
             clearable
-            class="w-full sm:w-52"
+            :style="{ width: '200px' }"
             @update:value="handleGroomerFilterChange"
           />
 
@@ -810,7 +810,7 @@ onMounted(() => {
               >
                 <!-- Groomer Sticky Column -->
                 <td
-                  class="py-3 px-4 sticky left-0 z-10 bg-white border-r border-borderWarm align-top"
+                  class="py-3 px-4 sticky left-0 z-10 bg-white border-r border-borderWarm align-middle"
                 >
                   <div class="flex items-center gap-2.5">
                     <n-avatar
@@ -855,7 +855,7 @@ onMounted(() => {
                       v-for="cell in [getScheduleCell(groomer.id, day.date)!]"
                       :key="cell.id"
                       type="button"
-                      class="w-full text-left p-2.5 rounded-xl border transition-all cursor-pointer space-y-1.5"
+                      class="w-full min-h-[112px] text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-1.5"
                       :class="cellCardClass(cell)"
                       @click="openSingleScheduleModal(groomer, day.date)"
                     >
@@ -927,7 +927,7 @@ onMounted(() => {
                   <button
                     v-else
                     type="button"
-                    class="w-full min-h-[92px] rounded-xl border border-dashed border-[#D8D3CA] bg-white/60 hover:border-brand hover:bg-brand-surface/35 text-[#9CA3AF] hover:text-brand flex flex-col items-center justify-center gap-1 transition-all cursor-pointer"
+                    class="w-full min-h-[112px] rounded-xl border border-dashed border-[#D8D3CA] bg-white/60 hover:border-brand hover:bg-brand-surface/35 text-[#9CA3AF] hover:text-brand flex flex-col items-center justify-center gap-1 transition-all cursor-pointer"
                     @click="openSingleScheduleModal(groomer, day.date)"
                   >
                     <Plus class="w-4 h-4" />

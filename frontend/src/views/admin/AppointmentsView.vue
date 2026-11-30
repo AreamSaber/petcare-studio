@@ -494,7 +494,7 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
   {
     title: '订单号 / 下单时间',
     key: 'orderNo',
-    width: 210,
+    width: 156,
     render(row) {
       return h('div', { class: 'space-y-0.5 py-0.5' }, [
         h('div', { class: 'font-semibold text-[#1F2937] text-xs tabular-nums' }, row.orderNo),
@@ -505,7 +505,7 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
   {
     title: '预约时段',
     key: 'appointmentDate',
-    width: 165,
+    width: 146,
     render(row) {
       return h('div', { class: 'space-y-0.5' }, [
         h(
@@ -513,7 +513,7 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
           { class: 'text-xs font-semibold text-[#1F2937] tabular-nums' },
           row.appointmentDate
         ),
-        h('div', { class: 'flex items-center gap-1 text-xs text-brand font-medium tabular-nums' }, [
+        h('div', { class: 'flex items-center gap-1 text-xs text-brand font-medium tabular-nums whitespace-nowrap' }, [
           h(Clock, { class: 'w-3 h-3 shrink-0' }),
           h('span', formatTimeRange(row.startTime, row.endTime)),
           h('span', { class: 'text-[11px] text-[#9CA3AF]' }, `(${row.totalDurationMinutes}分)`)
@@ -524,7 +524,7 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
   {
     title: '宠物与宠物主',
     key: 'petName',
-    minWidth: 190,
+    minWidth: 164,
     render(row) {
       return h('div', { class: 'space-y-1' }, [
         h('div', { class: 'flex items-center gap-1.5' }, [
@@ -539,11 +539,11 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
             [h(row.petSpecies === 'DOG' ? Dog : Cat, { class: 'w-3.5 h-3.5' })]
           ),
           h('span', { class: 'text-sm font-semibold text-[#1F2937]' }, row.petName),
-          h('span', { class: 'text-xs text-[#6B7280] truncate max-w-[90px]' }, row.petBreed || '')
+          h('span', { class: 'text-xs text-[#6B7280] truncate max-w-[72px]' }, row.petBreed || '')
         ]),
         h('div', { class: 'flex items-center gap-1.5 text-xs text-[#6B7280]' }, [
           h(User, { class: 'w-3 h-3 text-[#9CA3AF] shrink-0' }),
-          h('span', { class: 'truncate max-w-[76px]' }, row.ownerNickname || '宠物主'),
+          h('span', { class: 'truncate max-w-[60px]' }, row.ownerNickname || '宠物主'),
           row.ownerPhone
             ? h('span', { class: 'tabular-nums text-[#9CA3AF]' }, row.ownerPhone)
             : null
@@ -552,9 +552,9 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
     }
   },
   {
-    title: '服务洗护师',
+    title: '洗护师',
     key: 'groomerNickname',
-    width: 135,
+    width: 112,
     render(row) {
       return h('div', { class: 'space-y-0.5' }, [
         h('div', { class: 'text-sm font-medium text-[#1F2937]' }, row.groomerNickname || '-'),
@@ -565,7 +565,7 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
   {
     title: '洗护服务项目',
     key: 'itemsSummary',
-    minWidth: 185,
+    minWidth: 158,
     render(row) {
       const summary =
         row.itemsSummary ||
@@ -575,7 +575,7 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
       return h(
         'div',
         {
-          class: 'text-xs text-[#374151] leading-relaxed line-clamp-2 max-w-[220px]',
+          class: 'text-xs text-[#374151] leading-relaxed line-clamp-2 max-w-[180px]',
           title: summary
         },
         summary
@@ -583,9 +583,9 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
     }
   },
   {
-    title: '订单金额',
+    title: '金额',
     key: 'totalAmount',
-    width: 105,
+    width: 86,
     align: 'right',
     render(row) {
       return h(
@@ -596,9 +596,9 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
     }
   },
   {
-    title: '履约 / 支付 / 退单状态',
+    title: '状态',
     key: 'status',
-    width: 195,
+    width: 128,
     render(row) {
       return h('div', { class: 'flex flex-wrap items-center gap-1' }, [
         h(
@@ -654,7 +654,7 @@ const columns = computed<DataTableColumns<AppointmentListItem>>(() => [
   {
     title: '调度操作',
     key: 'actions',
-    width: 205,
+    width: 130,
     fixed: 'right',
     render(row) {
       return h('div', { class: 'flex items-center gap-1.5 flex-wrap' }, [
@@ -876,7 +876,7 @@ onMounted(async () => {
         :loading="loading"
         :row-key="(row: AppointmentListItem) => row.id"
         :bordered="false"
-        :scroll-x="1320"
+        :scroll-x="1080"
         striped
       />
 

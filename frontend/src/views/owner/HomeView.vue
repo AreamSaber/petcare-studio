@@ -271,7 +271,12 @@ onMounted(() => {
                 class="w-1.5 h-1.5 rounded-full shrink-0"
                 :class="rem.status === 'OVERDUE' ? 'bg-[#E76F51]' : 'bg-[#F59E0B]'"
               />
-              <span class="font-medium text-[#1F2937]">{{ rem.petName }}</span>
+              <span
+                v-if="rem.petName && !rem.title.startsWith(rem.petName)"
+                class="font-medium text-[#1F2937]"
+              >
+                {{ rem.petName }}
+              </span>
               <span>{{ rem.title }}</span>
               <span
                 class="tabular-nums font-medium"
@@ -298,6 +303,7 @@ onMounted(() => {
           :type="overdueCount > 0 ? 'error' : 'warning'"
           secondary
           size="small"
+          icon-placement="right"
           @click="router.push('/reminders')"
         >
           <span>立即处理提醒</span>
@@ -384,7 +390,7 @@ onMounted(() => {
                 </div>
               </template>
 
-              <div class="relative z-10 w-full px-6 py-8 sm:px-10 sm:py-10 md:px-12 max-w-2xl text-white">
+              <div class="relative z-10 w-full px-6 py-8 sm:px-10 sm:py-10 md:px-12 max-w-3xl text-white">
                 <div
                   class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm text-xs font-medium text-white/95 mb-3.5"
                 >
@@ -557,7 +563,7 @@ onMounted(() => {
 
       <!-- Featured Wash Packages Grid -->
       <section>
-        <div class="flex items-end justify-between gap-3 mb-4">
+        <div class="flex items-center justify-between gap-3 mb-4">
           <div>
             <div class="flex items-center gap-2">
               <h2 class="text-xl font-bold text-[#1F2937] m-0">精选热门洗护</h2>
@@ -590,7 +596,17 @@ onMounted(() => {
           </template>
         </n-empty>
 
-        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div
+          v-else
+          class="grid gap-4 sm:gap-5"
+          :class="
+            homeData.featuredServices.length === 4
+              ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+              : homeData.featuredServices.length === 2
+                ? 'grid-cols-1 md:grid-cols-2'
+                : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+          "
+        >
           <article
             v-for="(service, idx) in homeData.featuredServices"
             :key="service.id"
@@ -694,7 +710,7 @@ onMounted(() => {
 
       <!-- Star Groomers Showcase -->
       <section>
-        <div class="flex items-end justify-between gap-3 mb-4">
+        <div class="flex items-center justify-between gap-3 mb-4">
           <div>
             <div class="flex items-center gap-2">
               <h2 class="text-xl font-bold text-[#1F2937] m-0">明星洗护师团队</h2>
@@ -721,7 +737,15 @@ onMounted(() => {
           class="bg-white rounded-2xl border border-borderWarm py-12"
         />
 
-        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div
+          v-else
+          class="grid gap-5"
+          :class="
+            homeData.groomers.length <= 2
+              ? 'grid-cols-1 md:grid-cols-2'
+              : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+          "
+        >
           <div
             v-for="groomer in homeData.groomers"
             :key="groomer.groomerId"

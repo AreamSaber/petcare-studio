@@ -1205,7 +1205,7 @@ onMounted(async () => {
             </n-button>
 
             <p class="text-[11px] text-[#9CA3AF] text-center m-0 leading-relaxed">
-              距预约开始 ≥ 2 小时支持自助改期（最多 2 次）及自助取消全额退款
+              距开场 ≥ 2 小时可自助改期（限 2 次）或取消全额退款
             </p>
           </div>
         </div>

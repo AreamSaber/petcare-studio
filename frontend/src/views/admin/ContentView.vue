@@ -333,33 +333,33 @@ const bannerColumns = computed<DataTableColumns<BannerNotice>>(() => [
   {
     title: '操作',
     key: 'actions',
-    width: 150,
+    width: 136,
     fixed: 'right',
     render(row) {
-      return h('div', { class: 'flex items-center gap-1.5' }, [
+      return h('div', { class: 'flex items-center gap-1 whitespace-nowrap' }, [
         h(
           NButton,
           {
-            size: 'small',
+            size: 'tiny',
             quaternary: true,
             type: 'primary',
             onClick: () => openEditModal(row)
           },
           {
-            icon: () => h(Pencil, { class: 'w-3.5 h-3.5' }),
+            icon: () => h(Pencil, { class: 'w-3 h-3' }),
             default: () => '编辑'
           }
         ),
         h(
           NButton,
           {
-            size: 'small',
+            size: 'tiny',
             quaternary: true,
             type: 'error',
             onClick: () => confirmDelete(row)
           },
           {
-            icon: () => h(Trash2, { class: 'w-3.5 h-3.5' }),
+            icon: () => h(Trash2, { class: 'w-3 h-3' }),
             default: () => '删除'
           }
         )
@@ -440,33 +440,33 @@ const noticeColumns = computed<DataTableColumns<BannerNotice>>(() => [
   {
     title: '操作',
     key: 'actions',
-    width: 150,
+    width: 136,
     fixed: 'right',
     render(row) {
-      return h('div', { class: 'flex items-center gap-1.5' }, [
+      return h('div', { class: 'flex items-center gap-1 whitespace-nowrap' }, [
         h(
           NButton,
           {
-            size: 'small',
+            size: 'tiny',
             quaternary: true,
             type: 'primary',
             onClick: () => openEditModal(row)
           },
           {
-            icon: () => h(Pencil, { class: 'w-3.5 h-3.5' }),
+            icon: () => h(Pencil, { class: 'w-3 h-3' }),
             default: () => '编辑'
           }
         ),
         h(
           NButton,
           {
-            size: 'small',
+            size: 'tiny',
             quaternary: true,
             type: 'error',
             onClick: () => confirmDelete(row)
           },
           {
-            icon: () => h(Trash2, { class: 'w-3.5 h-3.5' }),
+            icon: () => h(Trash2, { class: 'w-3 h-3' }),
             default: () => '删除'
           }
         )
@@ -481,25 +481,26 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-5 max-w-[1440px] mx-auto">
+  <div class="space-y-5">
     <!-- Page Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
+    <section
+      class="bg-white rounded-2xl border border-borderWarm shadow-soft p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+    >
+      <div>
         <div
-          class="w-10 h-10 rounded-2xl bg-brand-surface text-brand flex items-center justify-center shrink-0"
+          class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand bg-brand-surface px-3 py-1 rounded-full mb-2"
         >
-          <ImageIcon v-if="activeTab === 'BANNER'" class="w-5 h-5" />
-          <Megaphone v-else class="w-5 h-5" />
+          <ImageIcon v-if="activeTab === 'BANNER'" class="w-3.5 h-3.5" />
+          <Megaphone v-else class="w-3.5 h-3.5" />
+          <span>前台内容与门户运营中心</span>
         </div>
-        <div>
-          <h1 class="text-xl font-bold text-[#1F2937] m-0 leading-snug">首页轮播与门店公告</h1>
-          <p class="text-xs sm:text-sm text-[#6B7280] m-0 mt-0.5">
-            管理宠物主端首页视觉轮播横幅、营业时间通知与节日护理公告
-          </p>
-        </div>
+        <h1 class="text-xl sm:text-2xl font-bold text-[#1F2937] m-0">首页轮播与门店公告</h1>
+        <p class="text-sm text-[#6B7280] mt-1.5 mb-0">
+          管理宠物主端首页视觉轮播横幅、营业时间通知与节日护理公告。
+        </p>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
         <n-button secondary :loading="loading" @click="fetchContents">
           <template #icon>
             <RefreshCw class="w-4 h-4" />
@@ -513,7 +514,7 @@ onMounted(() => {
           {{ activeTab === 'BANNER' ? '新增轮播图' : '发布门店公告' }}
         </n-button>
       </div>
-    </div>
+    </section>
 
     <!-- Main Content Card with Tabs -->
     <section class="bg-white rounded-2xl border border-borderWarm shadow-soft p-4 sm:p-5 space-y-4">

@@ -291,6 +291,7 @@ async function handleSubmit(): Promise<void> {
                 type="primary"
                 size="large"
                 block
+                icon-placement="right"
                 :loading="submitting"
                 attr-type="submit"
               >
@@ -312,12 +313,12 @@ async function handleSubmit(): Promise<void> {
                 默认密码：<code class="px-1.5 py-0.5 rounded bg-white border border-borderWarm text-[#374151]">PetCare@2026</code>
               </span>
             </div>
-            <div class="flex flex-wrap gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 v-for="demo in demoAccounts"
                 :key="demo.account"
                 type="button"
-                class="px-3 py-1.5 rounded-full text-xs font-medium border transition-all cursor-pointer inline-flex items-center gap-1.5"
+                class="w-full px-3 py-2 rounded-xl text-xs font-medium border transition-all cursor-pointer inline-flex items-center justify-center gap-1.5"
                 :class="demo.accentClass"
                 @click="fillDemoAccount(demo)"
               >

@@ -268,7 +268,7 @@ const columns = computed<DataTableColumns<ReminderRule>>(() => [
   {
     title: '标准项目名称',
     key: 'itemName',
-    width: 200,
+    width: 168,
     render(row) {
       return h('div', { class: 'font-semibold text-sm text-[#1F2937]' }, row.itemName)
     }
@@ -276,7 +276,7 @@ const columns = computed<DataTableColumns<ReminderRule>>(() => [
   {
     title: '适用物种',
     key: 'species',
-    width: 120,
+    width: 96,
     render(row) {
       const tagType =
         row.species === 'DOG' ? 'info' : row.species === 'CAT' ? 'warning' : 'success'
@@ -288,9 +288,9 @@ const columns = computed<DataTableColumns<ReminderRule>>(() => [
     }
   },
   {
-    title: '健康记录类型',
+    title: '记录类型',
     key: 'recordType',
-    width: 130,
+    width: 96,
     render(row) {
       return h(
         NTag,
@@ -305,25 +305,25 @@ const columns = computed<DataTableColumns<ReminderRule>>(() => [
     }
   },
   {
-    title: '推荐间隔周期',
+    title: '间隔周期',
     key: 'intervalDays',
-    width: 130,
+    width: 96,
     render(row) {
       return h(
         'span',
-        { class: 'text-sm font-semibold text-brand tabular-nums' },
+        { class: 'text-sm font-semibold text-brand tabular-nums whitespace-nowrap' },
         `每 ${row.intervalDays} 天`
       )
     }
   },
   {
-    title: '提前提醒天数',
+    title: '提前提醒',
     key: 'advanceDays',
-    width: 130,
+    width: 94,
     render(row) {
       return h(
         'span',
-        { class: 'text-sm text-[#4B5563] tabular-nums' },
+        { class: 'text-sm text-[#4B5563] tabular-nums whitespace-nowrap' },
         `提前 ${row.advanceDays} 天`
       )
     }
@@ -331,7 +331,7 @@ const columns = computed<DataTableColumns<ReminderRule>>(() => [
   {
     title: '科普与提醒说明',
     key: 'description',
-    minWidth: 240,
+    minWidth: 215,
     ellipsis: { tooltip: true },
     render(row) {
       return h(
@@ -344,10 +344,11 @@ const columns = computed<DataTableColumns<ReminderRule>>(() => [
   {
     title: '启用状态',
     key: 'enabled',
-    width: 110,
+    width: 88,
     align: 'center',
     render(row) {
       return h(NSwitch, {
+        size: 'small',
         value: row.enabled === 1,
         loading: togglingIds.value.has(row.id),
         onUpdateValue: (val: boolean) => handleToggleEnabled(row, val)
@@ -357,33 +358,33 @@ const columns = computed<DataTableColumns<ReminderRule>>(() => [
   {
     title: '操作',
     key: 'actions',
-    width: 150,
+    width: 132,
     fixed: 'right',
     render(row) {
-      return h('div', { class: 'flex items-center gap-1.5' }, [
+      return h('div', { class: 'flex items-center gap-1 whitespace-nowrap' }, [
         h(
           NButton,
           {
-            size: 'small',
+            size: 'tiny',
             quaternary: true,
             type: 'primary',
             onClick: () => openEditModal(row)
           },
           {
-            icon: () => h(Pencil, { class: 'w-3.5 h-3.5' }),
+            icon: () => h(Pencil, { class: 'w-3 h-3' }),
             default: () => '编辑'
           }
         ),
         h(
           NButton,
           {
-            size: 'small',
+            size: 'tiny',
             quaternary: true,
             type: 'error',
             onClick: () => confirmDelete(row)
           },
           {
-            icon: () => h(Trash2, { class: 'w-3.5 h-3.5' }),
+            icon: () => h(Trash2, { class: 'w-3 h-3' }),
             default: () => '删除'
           }
         )
@@ -398,24 +399,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-5 max-w-[1440px] mx-auto">
+  <div class="space-y-5">
     <!-- Page Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
+    <section
+      class="bg-white rounded-2xl border border-borderWarm shadow-soft p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+    >
+      <div>
         <div
-          class="w-10 h-10 rounded-2xl bg-brand-surface text-brand flex items-center justify-center shrink-0"
+          class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand bg-brand-surface px-3 py-1 rounded-full mb-2"
         >
-          <BellRing class="w-5 h-5" />
+          <BellRing class="w-3.5 h-3.5" />
+          <span>智能到期提醒规则引擎</span>
         </div>
-        <div>
-          <h1 class="text-xl font-bold text-[#1F2937] m-0 leading-snug">健康提醒周期模板</h1>
-          <p class="text-xs sm:text-sm text-[#6B7280] m-0 mt-0.5">
-            配置犬猫标准疫苗、体内/体外驱虫与体检的推荐周期，用于健康记录自动推算下次到期提醒
-          </p>
-        </div>
+        <h1 class="text-xl sm:text-2xl font-bold text-[#1F2937] m-0">健康提醒周期模板</h1>
+        <p class="text-sm text-[#6B7280] mt-1.5 mb-0">
+          配置犬猫标准疫苗、体内/体外驱虫与体检的推荐周期，用于健康记录自动推算下次到期提醒。
+        </p>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
         <n-tag round :bordered="false" type="success" class="tabular-nums">
           启用中 {{ enabledCount }} / {{ rules.length }} 条
         </n-tag>
@@ -432,7 +434,7 @@ onMounted(() => {
           新增周期模板
         </n-button>
       </div>
-    </div>
+    </section>
 
     <!-- Filter Bar -->
     <section class="bg-white rounded-2xl border border-borderWarm shadow-soft p-4">
@@ -458,7 +460,7 @@ onMounted(() => {
         :row-key="(row: ReminderRule) => row.id"
         :bordered="false"
         :single-line="false"
-        :scroll-x="1100"
+        :scroll-x="980"
       />
     </section>
 

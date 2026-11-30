@@ -200,18 +200,18 @@ function buildTrendOption(): echarts.EChartsOption {
 
   return {
     grid: {
-      top: 44,
+      top: 56,
       right: 58,
       bottom: 30,
       left: 44
     },
     legend: {
       top: 4,
-      right: 6,
+      left: 'center',
       icon: 'roundRect',
       itemWidth: 12,
       itemHeight: 8,
-      itemGap: 16,
+      itemGap: 20,
       textStyle: {
         color: '#4B5563',
         fontSize: 12
@@ -1126,21 +1126,21 @@ onBeforeUnmount(() => {
     <section class="grid grid-cols-1 xl:grid-cols-12 gap-5">
       <!-- Chart 3: Top 6 Popular Grooming Services -->
       <div class="xl:col-span-6 bg-white rounded-2xl border border-borderWarm shadow-soft p-5 flex flex-col">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div class="flex items-center gap-2">
+        <div class="flex items-center justify-between gap-3 mb-3 min-h-[44px]">
+          <div class="flex items-center gap-2 min-w-0">
             <div class="w-8 h-8 rounded-xl bg-brand-surface text-brand flex items-center justify-center shrink-0">
               <BarChart3 class="w-4 h-4" />
             </div>
-            <div>
-              <h2 class="text-base font-bold text-[#1F2937] m-0 leading-tight">
+            <div class="min-w-0">
+              <h2 class="text-base font-bold text-[#1F2937] m-0 leading-tight truncate">
                 热门洗护项目 Top 6
               </h2>
-              <p class="text-xs text-[#9CA3AF] m-0 mt-0.5">
+              <p class="text-xs text-[#9CA3AF] m-0 mt-0.5 truncate">
                 按预约热度排序，悬浮查看项目类型与累计营收
               </p>
             </div>
           </div>
-          <div class="flex items-center gap-3 text-[11px] text-[#6B7280]">
+          <div class="flex items-center gap-3 text-[11px] text-[#6B7280] shrink-0 whitespace-nowrap">
             <span class="inline-flex items-center gap-1">
               <span class="w-2.5 h-2.5 rounded-sm bg-brand inline-block" />
               主套餐
@@ -1166,32 +1166,32 @@ onBeforeUnmount(() => {
 
       <!-- Chart 4: Groomer Workload Ranking -->
       <div class="xl:col-span-6 bg-white rounded-2xl border border-borderWarm shadow-soft p-5 flex flex-col">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div class="flex items-center gap-2">
+        <div class="flex items-center justify-between gap-3 mb-3 min-h-[44px]">
+          <div class="flex items-center gap-2 min-w-0">
             <div class="w-8 h-8 rounded-xl bg-[#EFF6FF] text-[#3B82F6] flex items-center justify-center shrink-0">
               <Activity class="w-4 h-4" />
             </div>
-            <div>
-              <h2 class="text-base font-bold text-[#1F2937] m-0 leading-tight">
+            <div class="min-w-0">
+              <h2 class="text-base font-bold text-[#1F2937] m-0 leading-tight truncate">
                 洗护师负荷率排行
               </h2>
-              <p class="text-xs text-[#9CA3AF] m-0 mt-0.5">
-                近期排班窗口内已占时长占比（已占分钟 / 排班分钟）
+              <p class="text-xs text-[#9CA3AF] m-0 mt-0.5 truncate">
+                近期排班窗口内已占时长占比（已占 / 排班分钟）
               </p>
             </div>
           </div>
-          <div class="flex items-center gap-2.5 text-[11px] text-[#6B7280]">
+          <div class="flex items-center gap-2.5 text-[11px] text-[#6B7280] shrink-0 whitespace-nowrap">
             <span class="inline-flex items-center gap-1">
               <span class="w-2 h-2 rounded-full bg-brand inline-block" />
               正常
             </span>
             <span class="inline-flex items-center gap-1">
               <span class="w-2 h-2 rounded-full bg-apricot inline-block" />
-              较忙≥60%
+              ≥60%
             </span>
             <span class="inline-flex items-center gap-1">
               <span class="w-2 h-2 rounded-full bg-[#E76F51] inline-block" />
-              高负荷≥85%
+              ≥85%
             </span>
           </div>
         </div>

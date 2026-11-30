@@ -311,7 +311,7 @@ const columns = computed<DataTableColumns<AdminGroomer>>(() => [
   {
     title: '洗护师信息',
     key: 'nickname',
-    minWidth: 240,
+    minWidth: 205,
     render(row) {
       return h('div', { class: 'flex items-center gap-3 py-1' }, [
         h(
@@ -351,7 +351,7 @@ const columns = computed<DataTableColumns<AdminGroomer>>(() => [
   {
     title: '工号',
     key: 'employeeNo',
-    width: 110,
+    width: 82,
     render(row) {
       return h(
         'span',
@@ -366,7 +366,7 @@ const columns = computed<DataTableColumns<AdminGroomer>>(() => [
   {
     title: '头衔 / 简介',
     key: 'title',
-    minWidth: 190,
+    minWidth: 180,
     render(row) {
       return h('div', { class: 'min-w-0' }, [
         h('div', { class: 'flex items-center gap-1 text-sm font-medium text-[#1F2937]' }, [
@@ -375,7 +375,7 @@ const columns = computed<DataTableColumns<AdminGroomer>>(() => [
         ]),
         h(
           'div',
-          { class: 'text-xs text-[#9CA3AF] truncate max-w-[220px] mt-0.5' },
+          { class: 'text-xs text-[#9CA3AF] truncate max-w-[180px] mt-0.5', title: row.bio || '' },
           row.bio || '暂无个人简介'
         )
       ])
@@ -384,7 +384,7 @@ const columns = computed<DataTableColumns<AdminGroomer>>(() => [
   {
     title: '擅长物种',
     key: 'specialtySpecies',
-    width: 115,
+    width: 98,
     render(row) {
       const tagType =
         row.specialtySpecies === 'DOG'
@@ -400,9 +400,9 @@ const columns = computed<DataTableColumns<AdminGroomer>>(() => [
     }
   },
   {
-    title: '从业年限',
+    title: '年限',
     key: 'experienceYears',
-    width: 96,
+    width: 72,
     align: 'center',
     render(row) {
       return h(
@@ -413,9 +413,9 @@ const columns = computed<DataTableColumns<AdminGroomer>>(() => [
     }
   },
   {
-    title: '综合评分',
+    title: '评分',
     key: 'avgRating',
-    width: 105,
+    width: 84,
     render(row) {
       return h('div', { class: 'inline-flex items-center gap-1 text-sm font-semibold text-[#D97706] tabular-nums' }, [
         h(Star, { class: 'w-3.5 h-3.5 fill-current' }),
@@ -424,9 +424,9 @@ const columns = computed<DataTableColumns<AdminGroomer>>(() => [
     }
   },
   {
-    title: '累计完单',
+    title: '完单',
     key: 'completedOrders',
-    width: 100,
+    width: 82,
     align: 'center',
     render(row) {
       return h(
@@ -439,7 +439,7 @@ const columns = computed<DataTableColumns<AdminGroomer>>(() => [
   {
     title: '接单状态',
     key: 'workStatus',
-    width: 115,
+    width: 104,
     render(row) {
       return h(
         NTag,
@@ -456,7 +456,7 @@ const columns = computed<DataTableColumns<AdminGroomer>>(() => [
   {
     title: '操作',
     key: 'actions',
-    width: 96,
+    width: 84,
     fixed: 'right',
     render(row) {
       return h(
@@ -531,12 +531,12 @@ onMounted(() => {
     <!-- Filters & Table Card -->
     <section class="bg-white rounded-2xl border border-borderWarm shadow-soft p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
+        <div class="flex flex-wrap items-center gap-2">
           <n-input
             v-model:value="filters.keyword"
             placeholder="搜索昵称 / 用户名 / 手机号 / 工号 / 头衔"
             clearable
-            class="w-full sm:w-72"
+            :style="{ width: '270px' }"
             @keyup.enter="handleSearch"
             @clear="handleSearch"
           >
@@ -550,7 +550,7 @@ onMounted(() => {
             :options="specialtyOptions"
             placeholder="擅长物种"
             clearable
-            class="w-full sm:w-36"
+            :style="{ width: '124px' }"
             @update:value="handleSearch"
           />
 
@@ -559,7 +559,7 @@ onMounted(() => {
             :options="workStatusOptions"
             placeholder="接单状态"
             clearable
-            class="w-full sm:w-36"
+            :style="{ width: '124px' }"
             @update:value="handleSearch"
           />
 
@@ -594,7 +594,7 @@ onMounted(() => {
         :loading="loading"
         :row-key="(row: AdminGroomer) => row.id"
         :bordered="false"
-        :scroll-x="1080"
+        :scroll-x="980"
         striped
       />
     </section>

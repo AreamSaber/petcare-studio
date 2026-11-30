@@ -210,11 +210,11 @@ const columns = computed<DataTableColumns<OperationLogItem>>(() => [
   {
     title: '操作时间',
     key: 'createdAt',
-    width: 170,
+    width: 146,
     render(row) {
       return h(
         'span',
-        { class: 'text-xs text-[#374151] tabular-nums' },
+        { class: 'text-xs text-[#374151] tabular-nums whitespace-nowrap' },
         formatDateTime(row.createdAt)
       )
     }
@@ -222,9 +222,9 @@ const columns = computed<DataTableColumns<OperationLogItem>>(() => [
   {
     title: '操作人',
     key: 'operator',
-    width: 170,
+    width: 132,
     render(row) {
-      return h('div', { class: 'flex items-center gap-1.5 flex-wrap' }, [
+      return h('div', { class: 'flex items-center gap-1 flex-wrap' }, [
         h(
           'span',
           { class: 'text-xs font-semibold text-[#1F2937]' },
@@ -246,14 +246,14 @@ const columns = computed<DataTableColumns<OperationLogItem>>(() => [
     }
   },
   {
-    title: '业务模块',
+    title: '模块',
     key: 'module',
-    width: 120,
+    width: 90,
     render(row) {
       const label = MODULE_LABELS[row.module] || row.module
       return h(
         NTag,
-        { size: 'small', round: true, bordered: false, type: 'info' },
+        { size: 'tiny', round: true, bordered: false, type: 'info' },
         { default: () => label }
       )
     }
@@ -261,20 +261,20 @@ const columns = computed<DataTableColumns<OperationLogItem>>(() => [
   {
     title: '操作动作',
     key: 'action',
-    width: 165,
+    width: 134,
     ellipsis: { tooltip: true },
     render(row) {
-      return h('span', { class: 'text-xs sm:text-sm font-medium text-[#1F2937]' }, row.action)
+      return h('span', { class: 'text-xs font-medium text-[#1F2937]' }, row.action)
     }
   },
   {
     title: '请求接口',
     key: 'requestPath',
-    minWidth: 250,
+    minWidth: 198,
     ellipsis: { tooltip: true },
     render(row) {
       const method = (row.requestMethod || 'GET').toUpperCase()
-      return h('div', { class: 'flex items-center gap-2 min-w-0' }, [
+      return h('div', { class: 'flex items-center gap-1.5 min-w-0' }, [
         h(
           NTag,
           {
@@ -296,7 +296,7 @@ const columns = computed<DataTableColumns<OperationLogItem>>(() => [
   {
     title: '客户端 IP',
     key: 'clientIp',
-    width: 130,
+    width: 102,
     render(row) {
       return h(
         'span',
@@ -308,7 +308,7 @@ const columns = computed<DataTableColumns<OperationLogItem>>(() => [
   {
     title: '耗时',
     key: 'durationMs',
-    width: 90,
+    width: 70,
     align: 'right',
     render(row) {
       const ms = row.durationMs ?? 0
@@ -318,19 +318,19 @@ const columns = computed<DataTableColumns<OperationLogItem>>(() => [
           : ms >= 300
             ? 'text-[#D97706] font-medium'
             : 'text-[#4B5563]'
-      return h('span', { class: `text-xs tabular-nums ${colorClass}` }, `${ms} ms`)
+      return h('span', { class: `text-xs tabular-nums whitespace-nowrap ${colorClass}` }, `${ms} ms`)
     }
   },
   {
     title: '结果',
     key: 'success',
-    width: 82,
+    width: 68,
     align: 'center',
     render(row) {
       return h(
         NTag,
         {
-          size: 'small',
+          size: 'tiny',
           round: true,
           bordered: false,
           type: row.success === 1 ? 'success' : 'error'
@@ -342,7 +342,7 @@ const columns = computed<DataTableColumns<OperationLogItem>>(() => [
   {
     title: '参数摘要',
     key: 'params',
-    width: 110,
+    width: 96,
     fixed: 'right',
     align: 'center',
     render(row) {
@@ -407,24 +407,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-5 max-w-[1440px] mx-auto">
+  <div class="space-y-5">
     <!-- Page Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
+    <section
+      class="bg-white rounded-2xl border border-borderWarm shadow-soft p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+    >
+      <div>
         <div
-          class="w-10 h-10 rounded-2xl bg-brand-surface text-brand flex items-center justify-center shrink-0"
+          class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand bg-brand-surface px-3 py-1 rounded-full mb-2"
         >
-          <FileText class="w-5 h-5" />
+          <FileText class="w-3.5 h-3.5" />
+          <span>AOP 安全审计与敏感脱敏留痕</span>
         </div>
-        <div>
-          <h1 class="text-xl font-bold text-[#1F2937] m-0 leading-snug">系统操作审计日志</h1>
-          <p class="text-xs sm:text-sm text-[#6B7280] m-0 mt-0.5">
-            基于 AOP 自动留痕后台关键变更、调度、安全与配置操作，密码等敏感字段已自动脱敏
-          </p>
-        </div>
+        <h1 class="text-xl sm:text-2xl font-bold text-[#1F2937] m-0">系统操作审计日志</h1>
+        <p class="text-sm text-[#6B7280] mt-1.5 mb-0">
+          基于 AOP 自动留痕后台关键变更、调度、安全与配置操作，密码等敏感字段已自动脱敏。
+        </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
         <n-tag round :bordered="false" type="info" class="tabular-nums">
           共 {{ total }} 条审计日志
         </n-tag>
@@ -435,7 +436,7 @@ onMounted(() => {
           刷新
         </n-button>
       </div>
-    </div>
+    </section>
 
     <!-- Filter Bar -->
     <section class="bg-white rounded-2xl border border-borderWarm shadow-soft p-4 sm:p-5">
@@ -496,7 +497,7 @@ onMounted(() => {
         :row-key="(row: OperationLogItem) => row.id"
         :bordered="false"
         :single-line="false"
-        :scroll-x="1340"
+        :scroll-x="1050"
       />
 
       <div class="mt-4 pt-4 border-t border-borderWarm flex flex-col sm:flex-row items-center justify-between gap-3">

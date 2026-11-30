@@ -320,9 +320,9 @@ onMounted(async () => {
     </section>
 
     <!-- Two-Column Settings Cards -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
       <!-- Card 1: Basic Profile & Avatar -->
-      <section class="bg-white rounded-2xl border border-borderWarm shadow-soft p-5 sm:p-6">
+      <section class="bg-white rounded-2xl border border-borderWarm shadow-soft p-5 sm:p-6 flex flex-col">
         <div class="flex items-center gap-2.5 mb-5">
           <div class="w-9 h-9 rounded-xl bg-brand-surface text-brand flex items-center justify-center shrink-0">
             <Smile class="w-5 h-5" />
@@ -340,6 +340,7 @@ onMounted(async () => {
           :model="profileForm"
           :rules="profileRules"
           label-placement="top"
+          class="flex-1 flex flex-col"
           @submit.prevent="handleSaveProfile"
         >
           <n-form-item label="个人头像">
@@ -365,7 +366,7 @@ onMounted(async () => {
             </n-input>
           </n-form-item>
 
-          <div class="pt-1 flex justify-end">
+          <div class="mt-auto pt-2 flex justify-end">
             <n-button
               type="primary"
               :loading="savingProfile"
@@ -381,7 +382,7 @@ onMounted(async () => {
       </section>
 
       <!-- Card 2: Change Password -->
-      <section class="bg-white rounded-2xl border border-borderWarm shadow-soft p-5 sm:p-6">
+      <section class="bg-white rounded-2xl border border-borderWarm shadow-soft p-5 sm:p-6 flex flex-col">
         <div class="flex items-center gap-2.5 mb-5">
           <div class="w-9 h-9 rounded-xl bg-apricot-surface text-[#D97736] flex items-center justify-center shrink-0">
             <KeyRound class="w-5 h-5" />
@@ -399,6 +400,7 @@ onMounted(async () => {
           :model="passwordForm"
           :rules="passwordRules"
           label-placement="top"
+          class="flex-1 flex flex-col"
           @submit.prevent="handleChangePassword"
         >
           <n-form-item label="当前密码" path="oldPassword">
@@ -444,7 +446,7 @@ onMounted(async () => {
             </n-input>
           </n-form-item>
 
-          <div class="pt-1 flex justify-end">
+          <div class="mt-auto pt-2 flex justify-end">
             <n-button
               type="primary"
               :loading="changingPassword"

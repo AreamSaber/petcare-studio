@@ -1042,13 +1042,13 @@ onMounted(async () => {
       <div v-if="activeTab === 'services'" class="p-5 space-y-4">
         <!-- Filter Toolbar -->
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
+          <div class="flex flex-wrap items-center gap-2">
             <n-select
               v-model:value="serviceFilters.categoryId"
               :options="categoryOptions"
               placeholder="全部服务分类"
               clearable
-              class="w-full sm:w-44"
+              :style="{ width: '148px' }"
               @update:value="handleSearchServices"
             />
             <n-select
@@ -1056,7 +1056,7 @@ onMounted(async () => {
               :options="itemTypeOptions"
               placeholder="服务类型"
               clearable
-              class="w-full sm:w-36"
+              :style="{ width: '116px' }"
               @update:value="handleSearchServices"
             />
             <n-select
@@ -1064,14 +1064,14 @@ onMounted(async () => {
               :options="serviceStatusOptions"
               placeholder="上架状态"
               clearable
-              class="w-full sm:w-32"
+              :style="{ width: '108px' }"
               @update:value="handleSearchServices"
             />
             <n-input
               v-model:value="serviceFilters.keyword"
               placeholder="搜索服务名称 / 简介"
               clearable
-              class="w-full sm:w-56"
+              :style="{ width: '210px' }"
               @keyup.enter="handleSearchServices"
               @clear="handleSearchServices"
             >

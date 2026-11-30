@@ -443,7 +443,15 @@ onMounted(() => {
     </div>
 
     <!-- Pet Passport Cards Grid -->
-    <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+    <div
+      v-else
+      class="grid gap-5"
+      :class="
+        filteredPets.length <= 2
+          ? 'grid-cols-1 md:grid-cols-2'
+          : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+      "
+    >
       <article
         v-for="pet in filteredPets"
         :key="pet.id"
@@ -583,12 +591,12 @@ onMounted(() => {
           </div>
 
           <!-- Remark Preview -->
-          <p
+          <div
             v-if="pet.remark"
-            class="text-xs text-[#6B7280] leading-relaxed m-0 line-clamp-2 bg-[#FAF9F6] rounded-xl px-3 py-2"
+            class="text-xs text-[#6B7280] leading-relaxed bg-[#FAF9F6] border border-borderWarm/70 rounded-xl px-3 py-2.5 min-h-[56px] flex items-center"
           >
-            {{ pet.remark }}
-          </p>
+            <span class="line-clamp-2">{{ pet.remark }}</span>
+          </div>
 
           <!-- Action Footer -->
           <div class="mt-auto pt-3 border-t border-borderWarm flex flex-wrap items-center gap-2">

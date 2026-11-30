@@ -1145,11 +1145,11 @@ onMounted(() => {
                     <span>当前最新体重</span>
                     <Scale class="w-4 h-4 text-brand" />
                   </div>
-                  <div class="text-2xl font-bold text-[#1F2937] mt-2 tabular-nums">
-                    {{ currentDisplayWeight }}
+                  <div class="h-8 flex items-baseline gap-1 text-2xl font-bold text-[#1F2937] mt-2 tabular-nums leading-none">
+                    <span>{{ currentDisplayWeight }}</span>
                     <span class="text-xs font-medium text-[#6B7280]">kg</span>
                   </div>
-                  <div class="text-[11px] text-[#9CA3AF] mt-1">
+                  <div class="text-[11px] text-[#9CA3AF] mt-1.5">
                     共 {{ weightTrend?.points.length ?? 0 }} 次称重数据点
                   </div>
                 </div>
@@ -1159,11 +1159,11 @@ onMounted(() => {
                     <span>健康档案记录</span>
                     <ClipboardList class="w-4 h-4 text-brand" />
                   </div>
-                  <div class="text-2xl font-bold text-[#1F2937] mt-2 tabular-nums">
-                    {{ allRecordsCount }}
+                  <div class="h-8 flex items-baseline gap-1 text-2xl font-bold text-[#1F2937] mt-2 tabular-nums leading-none">
+                    <span>{{ allRecordsCount }}</span>
                     <span class="text-xs font-medium text-[#6B7280]">条</span>
                   </div>
-                  <div class="text-[11px] text-[#9CA3AF] mt-1">含疫苗、驱虫、体重与初检</div>
+                  <div class="text-[11px] text-[#9CA3AF] mt-1.5">含疫苗、驱虫、体重与初检</div>
                 </div>
 
                 <div class="rounded-2xl bg-[#FAF9F6] border border-borderWarm p-4">
@@ -1175,13 +1175,13 @@ onMounted(() => {
                     />
                   </div>
                   <div
-                    class="text-2xl font-bold mt-2 tabular-nums"
+                    class="h-8 flex items-baseline gap-1 text-2xl font-bold mt-2 tabular-nums leading-none"
                     :class="pendingReminderMetricCount > 0 ? 'text-[#E76F51]' : 'text-[#1F2937]'"
                   >
-                    {{ pendingReminderMetricCount }}
+                    <span>{{ pendingReminderMetricCount }}</span>
                     <span class="text-xs font-medium text-[#6B7280]">项</span>
                   </div>
-                  <div class="text-[11px] text-[#9CA3AF] mt-1">
+                  <div class="text-[11px] text-[#9CA3AF] mt-1.5">
                     {{ pendingReminderMetricCount > 0 ? '建议尽快完成登记' : '周期计划状态良好' }}
                   </div>
                 </div>
@@ -1191,10 +1191,10 @@ onMounted(() => {
                     <span>最近门店初检</span>
                     <Stethoscope class="w-4 h-4 text-[#F4A261]" />
                   </div>
-                  <div class="text-lg sm:text-xl font-bold text-[#1F2937] mt-2 tabular-nums truncate">
+                  <div class="h-8 flex items-baseline text-lg sm:text-xl font-bold text-[#1F2937] mt-2 tabular-nums leading-none truncate">
                     {{ pet.lastCheckupAt ? dayjs(pet.lastCheckupAt).format('YYYY-MM-DD') : '暂无初检' }}
                   </div>
-                  <div class="text-[11px] text-[#9CA3AF] mt-1">每次到店洗护自动沉淀</div>
+                  <div class="text-[11px] text-[#9CA3AF] mt-1.5">每次到店洗护自动沉淀</div>
                 </div>
               </div>
 

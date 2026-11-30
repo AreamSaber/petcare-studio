@@ -265,7 +265,7 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: 'ID',
     key: 'id',
-    width: 78,
+    width: 60,
     render(row) {
       return h('span', { class: 'text-xs font-mono text-[#6B7280] tabular-nums' }, `#${row.id}`)
     }
@@ -273,7 +273,7 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: '用户信息',
     key: 'userInfo',
-    width: 230,
+    minWidth: 196,
     render(row) {
       const isSelf = row.id === authStore.user?.id
       const initial = (row.nickname || row.username || 'U').slice(0, 1).toUpperCase()
@@ -307,7 +307,7 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: '手机号',
     key: 'phone',
-    width: 140,
+    width: 122,
     render(row) {
       return h('span', { class: 'text-sm text-[#374151] tabular-nums' }, row.phone || '-')
     }
@@ -315,7 +315,7 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: '系统角色',
     key: 'role',
-    width: 120,
+    width: 104,
     render(row) {
       return h(
         NTag,
@@ -332,13 +332,14 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: '账号状态',
     key: 'status',
-    width: 150,
+    width: 112,
     align: 'center',
     render(row) {
       const isSelf = row.id === authStore.user?.id
       const locked = isAccountLocked(row)
 
       const switchNode = h(NSwitch, {
+        size: 'small',
         value: row.status === 1,
         disabled: isSelf,
         loading: togglingIds.value.has(row.id),
@@ -371,13 +372,13 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
     }
   },
   {
-    title: '最近登录时间',
+    title: '最近登录',
     key: 'lastLoginAt',
-    width: 160,
+    width: 138,
     render(row) {
       return h(
         'span',
-        { class: row.lastLoginAt ? 'text-xs text-[#4B5563] tabular-nums' : 'text-xs text-[#9CA3AF]' },
+        { class: row.lastLoginAt ? 'text-xs text-[#4B5563] tabular-nums whitespace-nowrap' : 'text-xs text-[#9CA3AF]' },
         formatDateTime(row.lastLoginAt, '从未登录')
       )
     }
@@ -385,11 +386,11 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: '注册时间',
     key: 'createdAt',
-    width: 160,
+    width: 138,
     render(row) {
       return h(
         'span',
-        { class: 'text-xs text-[#6B7280] tabular-nums' },
+        { class: 'text-xs text-[#6B7280] tabular-nums whitespace-nowrap' },
         formatDateTime(row.createdAt)
       )
     }
@@ -397,13 +398,13 @@ const columns = computed<DataTableColumns<AdminUserItem>>(() => [
   {
     title: '操作',
     key: 'actions',
-    width: 130,
+    width: 112,
     fixed: 'right',
     render(row) {
       return h(
         NButton,
         {
-          size: 'small',
+          size: 'tiny',
           secondary: true,
           type: 'warning',
           onClick: () => openResetPwdModal(row)
@@ -423,24 +424,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-5 max-w-[1440px] mx-auto">
+  <div class="space-y-5">
     <!-- Page Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
+    <section
+      class="bg-white rounded-2xl border border-borderWarm shadow-soft p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+    >
+      <div>
         <div
-          class="w-10 h-10 rounded-2xl bg-brand-surface text-brand flex items-center justify-center shrink-0"
+          class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand bg-brand-surface px-3 py-1 rounded-full mb-2"
         >
-          <Users class="w-5 h-5" />
+          <Users class="w-3.5 h-3.5" />
+          <span>多角色账号权限与安全管控</span>
         </div>
-        <div>
-          <h1 class="text-xl font-bold text-[#1F2937] m-0 leading-snug">系统用户与账号安全</h1>
-          <p class="text-xs sm:text-sm text-[#6B7280] m-0 mt-0.5">
-            管理宠物主、洗护师与管理员账号启停状态、解锁登录锁定并支持应急重置登录密码
-          </p>
-        </div>
+        <h1 class="text-xl sm:text-2xl font-bold text-[#1F2937] m-0">系统用户与账号安全</h1>
+        <p class="text-sm text-[#6B7280] mt-1.5 mb-0">
+          管理宠物主、洗护师与管理员账号启停状态、解锁登录锁定并支持应急重置登录密码。
+        </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
         <n-tag round :bordered="false" type="info" class="tabular-nums">
           共 {{ total }} 个注册账号
         </n-tag>
@@ -451,7 +453,7 @@ onMounted(() => {
           刷新
         </n-button>
       </div>
-    </div>
+    </section>
 
     <!-- Filter Bar -->
     <section class="bg-white rounded-2xl border border-borderWarm shadow-soft p-4 sm:p-5">
@@ -502,7 +504,7 @@ onMounted(() => {
         :row-key="(row: AdminUserItem) => row.id"
         :bordered="false"
         :single-line="false"
-        :scroll-x="1140"
+        :scroll-x="990"
       />
 
       <div class="mt-4 pt-4 border-t border-borderWarm flex flex-col sm:flex-row items-center justify-between gap-3">

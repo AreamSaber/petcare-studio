@@ -629,11 +629,11 @@ onBeforeUnmount(() => {
 
           <!-- Card Body -->
           <div class="p-5 space-y-4">
-            <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+            <div class="flex flex-col lg:flex-row lg:items-stretch justify-between gap-5">
               <!-- Left: Clickable Pet Info + Alert Badges + Owner + Items + Remark -->
               <div class="flex-1 min-w-0 space-y-3.5">
                 <!-- Pet Identity Strip (Clickable to open Readonly Pet Health Summary Drawer) -->
-                <div class="flex items-start gap-3.5">
+                <div class="flex flex-wrap items-center gap-4">
                   <button
                     type="button"
                     class="group flex items-center gap-3 text-left bg-[#FAF9F6] hover:bg-brand-surface/50 border border-borderWarm hover:border-brand/40 rounded-2xl px-3.5 py-2.5 transition-all cursor-pointer max-w-full"
@@ -757,7 +757,7 @@ onBeforeUnmount(() => {
               </div>
 
               <!-- Right: Contextual Primary & Secondary Actions -->
-              <div class="lg:w-[272px] shrink-0 flex flex-col justify-between gap-2.5 lg:items-end">
+              <div class="lg:w-[236px] lg:pl-5 lg:border-l lg:border-borderWarm shrink-0 flex flex-col justify-center gap-2.5 lg:items-stretch">
                 <!-- CONFIRMED -->
                 <template v-if="item.status === 'CONFIRMED'">
                   <n-button
