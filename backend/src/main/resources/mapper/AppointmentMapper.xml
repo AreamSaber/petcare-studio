@@ -39,4 +39,52 @@
           AND deleted = 0
     </select>
 
+    <select id="countGroomerOverlap" resultType="long">
+        SELECT COUNT(*)
+        FROM appointment
+        WHERE groomer_id = #{groomerId}
+          AND appointment_date = #{appointmentDate}
+          AND deleted = 0
+          AND (
+              status IN ('CONFIRMED', 'IN_SERVICE')
+              OR (status = 'PENDING_PAY' AND (expire_at IS NULL OR expire_at &gt; NOW()))
+          )
+          AND start_time &lt; #{endTime}
+          AND end_time &gt; #{startTime}
+        <if test="excludeId != null">
+          AND id &lt;&gt; #{excludeId}
+        </if>
+    </select>
+
+    <select id="countPetOverlap" resultType="long">
+        SELECT COUNT(*)
+        FROM appointment
+        WHERE pet_id = #{petId}
+          AND appointment_date = #{appointmentDate}
+          AND deleted = 0
+          AND (
+              status IN ('CONFIRMED', 'IN_SERVICE')
+              OR (status = 'PENDING_PAY' AND (expire_at IS NULL OR expire_at &gt; NOW()))
+          )
+          AND start_time &lt; #{endTime}
+          AND end_time &gt; #{startTime}
+        <if test="excludeId != null">
+          AND id &lt;&gt; #{excludeId}
+        </if>
+    </select>
+
+    <select id="selectExpiredPendingPay" resultType="com.petcare.entity.Appointment">
+        SELECT id, order_no, owner_id, pet_id, groomer_id, schedule_id, appointment_date,
+               start_time, end_time, total_duration_minutes, total_amount, status, service_stage,
+               pay_status, pay_time, expire_at, verify_code, owner_remark, reschedule_count,
+               cancel_request_status, cancel_reason, cancelled_at, completed_at, reviewed,
+               created_at, updated_at, deleted
+        FROM appointment
+        WHERE status = 'PENDING_PAY'
+          AND expire_at IS NOT NULL
+          AND expire_at &lt;= NOW()
+          AND deleted = 0
+        ORDER BY id ASC
+    </select>
+
 </mapper>

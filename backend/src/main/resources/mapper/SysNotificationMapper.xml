@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.petcare.mapper.SysNotificationMapper">
+
+    <insert id="insertIgnore" parameterType="com.petcare.entity.SysNotification">
+        INSERT IGNORE INTO sys_notification
+            (user_id, category, title, content, biz_type, biz_id, is_read, dedupe_key)
+        VALUES
+            (#{userId}, #{category}, #{title}, #{content}, #{bizType}, #{bizId}, #{isRead}, #{dedupeKey})
+    </insert>
+
+</mapper>

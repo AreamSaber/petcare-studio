@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.petcare.mapper.PetMapper">
+
+    <select id="selectByIdForUpdate" resultType="com.petcare.entity.Pet">
+        SELECT id, owner_id, name, species, breed, gender, birthday, weight_kg,
+               size_level, coat_type, neutered, microchip_no, avatar_url, remark,
+               created_at, updated_at, deleted
+        FROM pet
+        WHERE id = #{id}
+          AND deleted = 0
+        FOR UPDATE
+    </select>
+
+</mapper>

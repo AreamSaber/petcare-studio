@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.petcare.mapper.DashboardMapper">
+
+    <select id="countTodayAppointments" resultType="long">
+        SELECT COUNT(*)
+        FROM appointment
+        WHERE deleted = 0
+          AND appointment_date = #{today}
+          AND status != 'CANCELLED'
+    </select>
+
+    <select id="countTodayCompleted" resultType="long">
+        SELECT COUNT(*)
+        FROM appointment
+        WHERE deleted = 0
+          AND appointment_date = #{today}
+          AND status = 'COMPLETED'
+    </select>
+
+    <select id="sumTodayRevenue" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(total_amount), 0.00)
+        FROM appointment
+        WHERE deleted = 0
+          AND appointment_date = #{today}
+          AND pay_status = 'PAID'
+          AND status NOT IN ('CANCELLED')
+    </select>
+
+    <select id="countPendingAbnormalCheckups" resultType="long">
+        SELECT COUNT(*)
+        FROM grooming_checkup
+        WHERE deleted = 0
+          AND has_abnormality = 1
+          AND follow_up_status = 'PENDING'
+    </select>
+
+    <select id="countOverdueHealthPets" resultType="long">
+        SELECT COUNT(DISTINCT r.pet_id)
+        FROM health_reminder r
+        INNER JOIN pet p ON p.id = r.pet_id AND p.deleted = 0
+        WHERE r.deleted = 0
+          AND (
+              r.status = 'OVERDUE'
+              OR (r.status IN ('UPCOMING', 'DUE_SOON') AND r.due_date &lt; #{today})
+          )
+    </select>
+
+    <select id="selectDailyTrends" resultType="com.petcare.mapper.DashboardMapper$DailyTrendRow">
+        SELECT appointment_date AS stat_date,
+               SUM(CASE WHEN status != 'CANCELLED' THEN 1 ELSE 0 END) AS appointment_count,
+               COALESCE(
+                   SUM(CASE WHEN pay_status = 'PAID' AND status NOT IN ('CANCELLED') THEN total_amount ELSE 0 END),
+                   0.00
+               ) AS revenue
+        FROM appointment
+        WHERE deleted = 0
+          AND appointment_date &gt;= #{startDate}
+          AND appointment_date &lt;= #{endDate}
+        GROUP BY appointment_date
+        ORDER BY appointment_date ASC
+    </select>
+
+    <select id="selectTopServices" resultType="com.petcare.mapper.DashboardMapper$TopServiceRow">
+        SELECT ai.service_id,
+               MAX(ai.service_name) AS service_name,
+               MAX(ai.item_type) AS item_type,
+               COUNT(*) AS booking_count,
+               COALESCE(
+                   SUM(CASE WHEN a.pay_status = 'PAID' AND a.status NOT IN ('CANCELLED') THEN ai.unit_price ELSE 0 END),
+                   0.00
+               ) AS total_revenue
+        FROM appointment_item ai
+        INNER JOIN appointment a ON a.id = ai.appointment_id
+        WHERE a.deleted = 0
+          AND a.status != 'CANCELLED'
+          AND a.appointment_date &gt;= #{startDate}
+          AND a.appointment_date &lt;= #{endDate}
+        GROUP BY ai.service_id
+        ORDER BY booking_count DESC, total_revenue DESC, ai.service_id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectGroomerWorkloads" resultType="com.petcare.mapper.DashboardMapper$GroomerWorkloadRow">
+        SELECT gp.id AS groomer_id,
+               u.nickname AS groomer_nickname,
+               gp.employee_no,
+               COALESCE(sched.scheduled_minutes, 0) AS scheduled_minutes,
+               COALESCE(appt.booked_minutes, 0) AS booked_minutes,
+               COALESCE(appt.order_count, 0) AS order_count
+        FROM groomer_profile gp
+        INNER JOIN sys_user u ON u.id = gp.user_id AND u.deleted = 0
+        LEFT JOIN (
+            SELECT groomer_id,
+                   SUM(GREATEST(
+                       TIMESTAMPDIFF(MINUTE, start_time, end_time)
+                       - CASE
+                           WHEN break_start_time IS NOT NULL
+                                AND break_end_time IS NOT NULL
+                                AND break_end_time &gt; break_start_time
+                           THEN TIMESTAMPDIFF(MINUTE, break_start_time, break_end_time)
+                           ELSE 0
+                         END,
+                       0
+                   )) AS scheduled_minutes
+            FROM groomer_schedule
+            WHERE deleted = 0
+              AND status = 'WORKING'
+              AND work_date &gt;= #{startDate}
+              AND work_date &lt;= #{endDate}
+            GROUP BY groomer_id
+        ) sched ON sched.groomer_id = gp.id
+        LEFT JOIN (
+            SELECT groomer_id,
+                   SUM(total_duration_minutes) AS booked_minutes,
+                   COUNT(*) AS order_count
+            FROM appointment
+            WHERE deleted = 0
+              AND appointment_date &gt;= #{startDate}
+              AND appointment_date &lt;= #{endDate}
+              AND (
+                  status IN ('CONFIRMED', 'IN_SERVICE', 'COMPLETED')
+                  OR (status = 'PENDING_PAY' AND (expire_at IS NULL OR expire_at &gt; NOW()))
+              )
+            GROUP BY groomer_id
+        ) appt ON appt.groomer_id = gp.id
+        WHERE gp.deleted = 0
+          AND gp.work_status = 1
+        ORDER BY booked_minutes DESC, gp.id ASC
+    </select>
+
+    <select id="selectStatusDistribution" resultType="com.petcare.mapper.DashboardMapper$StatusCountRow">
+        SELECT status, COUNT(*) AS count
+        FROM appointment
+        WHERE deleted = 0
+        GROUP BY status
+        ORDER BY count DESC, status ASC
+    </select>
+
+    <select id="selectRecentAbnormalCheckups" resultType="com.petcare.mapper.DashboardMapper$AbnormalCheckupRow">
+        SELECT c.id AS checkup_id,
+               c.appointment_id,
+               a.order_no,
+               c.pet_id,
+               p.name AS pet_name,
+               p.species AS pet_species,
+               owner_u.nickname AS owner_nickname,
+               owner_u.phone AS owner_phone,
+               groomer_u.nickname AS groomer_nickname,
+               c.skin_status,
+               c.ear_status,
+               c.coat_status,
+               c.mood_status,
+               c.suitable_for_grooming,
+               c.findings,
+               c.follow_up_status,
+               c.created_at
+        FROM grooming_checkup c
+        INNER JOIN appointment a ON a.id = c.appointment_id AND a.deleted = 0
+        INNER JOIN pet p ON p.id = c.pet_id AND p.deleted = 0
+        INNER JOIN sys_user owner_u ON owner_u.id = a.owner_id
+        INNER JOIN groomer_profile gp ON gp.id = c.groomer_id
+        INNER JOIN sys_user groomer_u ON groomer_u.id = gp.user_id
+        WHERE c.deleted = 0
+          AND c.has_abnormality = 1
+          AND c.follow_up_status = 'PENDING'
+        ORDER BY c.created_at DESC, c.id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>
